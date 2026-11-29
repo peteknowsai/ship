@@ -22,7 +22,7 @@ final tree's reruns gave 0 of 1,200. Rerun such a figure, or say which cut it me
 when a number has no source, 2 on a bad argument. The recap prints the transcript's path.
 numbers.py --selftest
 """
-import json, os, re, subprocess, sys
+import calendar, json, os, re, subprocess, sys, time
 
 REPORT = re.compile(r'\s*(?:\d+(?:\t|→))?== \S+: ')  # a report line, bare or read back with line numbers
 
@@ -33,14 +33,14 @@ def events(path):
     row's time, '' when it has none. Output of a call that read this transcript is its own
     record read back, never a source: cel-605 grepped its 05:41 fuzz line at 06:46, after the
     commits that changed what it measured."""
-    calls, record = {}, os.path.basename(path)
+    calls, record, readers = {}, os.path.basename(path), set()
     for line in open(path, encoding='utf-8', errors='replace'):
         try:
             o = json.loads(line)
         except ValueError:
             continue
-        if not isinstance(o, dict):
-            continue
+        if not isinstance(o, dict) or o.get('type') == 'api-request-blob':
+            continue  # an API request's copy of rows above, with no time and no call
         ts = o.get('timestamp') if isinstance(o.get('timestamp'), str) else ''
         a = o.get('attachment')
         if isinstance(a, dict) and a.get('type') == 'queued_command' and isinstance(a.get('prompt'), str):
@@ -62,7 +62,8 @@ def events(path):
                 continue
             if c.get('type') == 'tool_result':
                 body, call = c.get('content'), calls.pop(c.get('tool_use_id'), '')
-                if record in call:
+                asked = re.sub(r'numbers\.py\s+\S*' + re.escape(record), '', call)  # this script, chained with a real run
+                if record in asked or any(r in asked for r in readers):
                     continue
                 yield 'src', body if isinstance(body, str) else ' '.join(
                     x.get('text', '') for x in body or [] if isinstance(x, dict)), call, ts
@@ -72,6 +73,9 @@ def events(path):
                 text = json.dumps(c.get('input'), ensure_ascii=False)
                 if c.get('id'):
                     calls[c['id']] = text
+                fp = c.get('input', {}).get('file_path') if isinstance(c.get('input'), dict) else None
+                if record in text and isinstance(fp, str):
+                    readers.add(os.path.basename(fp))  # a script that reads the record, run later by its own name
                 yield 'own', text, '', ts
 
 
@@ -86,7 +90,8 @@ def find(path, nums):
     def pat(n):
         n = n.partition('@')[0]
         a, slash, b = n.partition('/')  # 20/120 is how a PR writes vitest's "20 of 120"
-        body = (re.escape(a) + r'(?:/|\s+of\s+)' + re.escape(b) if slash and re.fullmatch(r'[\d,.]+', a + b)
+        num = lambda s: ',?'.join(re.escape(ch) for ch in s.replace(',', ''))  # 1200 is also 1,200
+        body = (num(a) + r'(?:/|\s+(?i:out\s+of|of)\s+)' + num(b) if slash and re.fullmatch(r'[\d,.]+', a + b)
                 else re.escape(n))
         return re.compile(r'(?<!\d)(?<!\d[.,])' + body + r'(?!\d)(?![.,]\d)')
     pats = {n: pat(n) for n in nums}
@@ -121,14 +126,19 @@ def find(path, nums):
 
 
 def changed_since(ts):
-    """The commits on this checkout after ts that change more than docs, cards and shots."""
-    m = re.match(r'(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)', ts)
+    """The commits on this checkout's first-parent line, a minute or more after ts, that change
+    more than docs, cards and shots, newest first. A commit within the minute records the tree
+    the run ran on: cel-427 printed 77 tests and committed them four seconds later."""
+    m = re.match(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d', ts)
     if not m:
         return []
+    since = calendar.timegm(time.strptime(m[0], '%Y-%m-%dT%H:%M:%S')) + 60
     try:
-        out = subprocess.run(['git', 'log', f'--since={m[1]} {m[2]} +0000', '--format=%h %s', 'HEAD', '--', '.',
-                              ':(exclude)*.md', ':(exclude)*.html', ':(exclude)*.png'],
-                             capture_output=True, text=True, timeout=20)
+        out = subprocess.run(
+            ['git', 'log', f'--since=@{since} +0000', '--first-parent', '--date=format-local:%m-%d %H:%M UTC',
+             '--format=%h, %cd, %s', 'HEAD', '--', ':/',
+             *(f':(top,exclude,icase)*.{e}' for e in ('md', 'html', 'png', 'jpg', 'jpeg', 'webp', 'gif'))],
+            capture_output=True, text=True, timeout=20, env={**os.environ, 'TZ': 'UTC'})
     except (OSError, subprocess.SubprocessError):
         return []
     return out.stdout.splitlines() if out.returncode == 0 else []
@@ -161,9 +171,9 @@ def main(argv):
         newest = max(times[n], default='')
         later = changed_since(newest)
         if later:
-            print(f'== {n}: its newest source, {when(newest)}, is older than {len(later)} commit'
-                  f"{'' if len(later) == 1 else 's'} that changed more than docs ({'; '.join(later[:4])}"
-                  f"{'; ...' if len(later) > 4 else ''}): rerun it on this tree, or say which cut it measured")
+            print(f'== {n}: rerun it on this tree, or say which cut it measured: its newest source, {when(newest)}, '
+                  f"came before {len(later)} commit{'' if len(later) == 1 else 's'} that changed more than docs, "
+                  f'the first {later[-1][:90]}')
     return 1 if missing else 0
 
 
@@ -198,9 +208,16 @@ def selftest():
         result('run 7 old'), result('run 7 mid'), result('run 7 a'), result('run 7 new'),
         ran('e1', {'command': 'echo 61,280 97%'}), result('61,280 97%', 'e1'),  # what it just typed, printed back
         {**result('Error: 3 of 600 runs. The first:'), 'timestamp': '2026-11-29T05:41:07.120Z'},  # cel-605, an earlier cut
-        {**result('Tests  0 failed, 0 of 1200 runs'), 'timestamp': '2026-11-29T07:00:00.000Z'},  # the final tree's rerun
+        {**result('first try: 0 of 1200 runs'), 'timestamp': '2026-11-29T05:30:00.000Z'},
+        {**result('Tests  0 failed, 0 of 1,200 runs'), 'timestamp': '2026-11-29T07:00:00.000Z'},  # the final tree's rerun
+        result('fuzz: 2 OUT OF 50 seeds'),
         ran('g1', {'command': f'python3 find.py {path} 600'}),
         {**result('2026-11-29T05:41:07 | Error: 3 of 600 runs', 'g1'), 'timestamp': '2026-11-29T06:46:06.000Z'},  # its record, read back
+        ran('w2', {'file_path': '/j/tmp/find-x.py', 'content': f'rows = open({path!r})'}),
+        ran('g2', {'command': 'python3 /j/tmp/find-x.py'}),  # the same, through a script that names it
+        {**result('Error: 3 of 600 runs', 'g2'), 'timestamp': '2026-11-29T06:50:00.000Z'},
+        {'type': 'api-request-blob', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'content': 'Error: 3 of 600 runs'}]}},
+        ran('n2', {'command': f'numbers.py {path} 5 && tail run.log'}), result('== 5: in no output\nrun.log: 9 of 9 passed', 'n2'),
     ]
     with os.fdopen(fd, 'w') as f:
         f.write('not json\n[]\n' + '\n'.join(json.dumps(r) for r in rows) + '\n')
@@ -230,20 +247,28 @@ def selftest():
             assert main(['numbers.py', path, '97%', '42']) == 0
         with contextlib.redirect_stderr(io.StringIO()):
             assert main(['numbers.py', path, '43@e2e']) == 2 and main(['numbers.py', path, '@test']) == 2
+        hits, _, _ = find(path, ['2/50', '9/9'])
+        assert hits['2/50'] == ['fuzz: 2 OUT OF 50 seeds'] and hits['9/9'], hits   # any case; numbers.py chained with a real run
+        for k in [k for k in os.environ if k.startswith('GIT_')]:
+            del os.environ[k]  # a GIT_DIR would put the test's commits in another repo
+        os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')  # no signing, hooks or branch names of Pete's
         repo, here = tempfile.mkdtemp(), os.getcwd()
         git = lambda *a, at=None: subprocess.run(
-            ['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.hooksPath=/dev/null', *a], cwd=repo,
-            check=True, capture_output=True, env={**os.environ, **({'GIT_AUTHOR_DATE': at, 'GIT_COMMITTER_DATE': at} if at else {})})
-        git('init', '-q')
-        for name, at, subject in (('a.ts', '2026-11-29T05:00:00Z', 'before'), ('a.ts', '2026-11-29T05:45:24Z', 'fix ears'),
-                                  ('notes.md', '2026-11-29T06:08:26Z', 'docs')):
-            with open(os.path.join(repo, name), 'a') as f:
-                f.write(subject + '\n')
-            git('add', name)
-            git('commit', '-q', '-m', subject, at=at)
-        fix = subprocess.run(['git', 'log', '-1', '--format=%h', 'HEAD~1'], cwd=repo, capture_output=True, text=True).stdout.strip()
+            ['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *a], cwd=repo, check=True, capture_output=True,
+            env={**os.environ, **({'GIT_AUTHOR_DATE': at, 'GIT_COMMITTER_DATE': at} if at else {})})
         try:
-            os.chdir(repo)
+            git('init', '-q')
+            for name, at, subject in (('a.ts', '2026-11-29T05:00:00Z', 'before'), ('a.ts', '2026-11-29T05:41:50Z', 'records the run'),
+                                      ('a.ts', '2026-11-29T05:45:24Z', 'fix ears'), ('sub/notes.MD', '2026-11-29T06:08:26Z', 'docs'),
+                                      ('specs/card.html', '2026-11-29T06:40:19Z', 'card'), ('specs/qa/a.png', '2026-11-29T06:41:00Z', 'shot')):
+                os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
+                with open(os.path.join(repo, name), 'a') as f:
+                    f.write(subject + '\n')
+                git('add', name)
+                git('commit', '-q', '-m', subject, at=at)
+            fix = git('log', '-1', '--format=%h', 'HEAD~3').stdout.decode().strip()
+            os.makedirs(os.path.join(repo, 'sub'), exist_ok=True)
+            os.chdir(os.path.join(repo, 'sub'))  # a ship in a subfolder still sees the whole checkout
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 rc = main(['numbers.py', path, '3/600', '0/1200', '97%'])
         finally:
@@ -251,8 +276,10 @@ def selftest():
             shutil.rmtree(repo, ignore_errors=True)
         got = out.getvalue()
         assert rc == 0 and '== 3/600: [11-29 05:41 UTC] ...Error: 3 of 600 runs' in got, got   # n/m finds "n of m"
-        assert f'== 3/600: its newest source, 11-29 05:41 UTC, is older than 1 commit that changed more than docs ({fix} fix ears)' in got, got
-        assert 'docs)' not in got.replace('more than docs', '') and got.count('is older than') == 1, got  # not 0/1200, not a time-less 97%
+        assert got.count('== 3/600: [') == 1 and '[no time]' not in got.replace('97%: [no time]', ''), got  # no copies, no record read back
+        assert ('== 3/600: rerun it on this tree, or say which cut it measured: its newest source, 11-29 05:41 UTC, '
+                f'came before 1 commit that changed more than docs, the first {fix}, 11-29 05:45 UTC, fix ears') in got, got
+        assert got.count('rerun it on this tree') == 1, got  # not 0/1,200 after the commits, not a time-less 97%
     finally:
         os.unlink(path)
     print('numbers selftest: ok')

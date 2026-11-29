@@ -288,13 +288,10 @@ its pre-flight is still on the driver. A Convex repo with no `backend:` line and
   step (verify: Write qa.md).
 
 - **Safari won't load local CSS into a storyboard's srcdoc frames over file://**
-  (2026-10-13). When Pete wants a storyboard in Safari, serve its folder over http
-  (`python3 -m http.server`) and open that; Chrome is fine with file://.
+  (2026-10-13). For Safari, serve its folder over http (`python3 -m http.server`).
 - **Idealized-input tests hide writer/reader contract drift.** Unit tests over hand-built
   rows passed while the real ledger writers produced garbage for two of three metrics
-  (one always 100%, one always null); only the adversarial review caught it. A task that
-  computes from rows another code path writes needs at least one case through the real
-  writer.
+  (one always 100%, one always null); only the adversarial review caught it.
 - **A fix that rebuilds the rule a finding was about is code no reader has seen**
   (eca-finder stable-class-ids, 2026-11-05: the first fix redesigned the id rule, and a read
   of it found 12 real, two high). A fix rebuilds the rule when it changes what the rule
@@ -333,7 +330,9 @@ its pre-flight is still on the driver. A Convex repo with no `backend:` line and
 - **A read still out while QA walks moves code the walk proved** (the same ship: a read
   launched mid-walk led to a fix that changed what step 7 had proved, and step 7 ran
   again). No read is out when the walk starts and none starts during it; a fix made after
-  the walk reruns the steps it touched.
+  the walk reruns the steps it touched. A figure goes stale too: cel-605 quoted "3 of
+  600 fuzz runs" from a run its next commits changed, and the final tree gave 0 of 1,200;
+  `numbers.py` names those commits.
 
 ## The worktree guard
 
