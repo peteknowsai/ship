@@ -15,19 +15,25 @@ output, so check its parts. A bare number matches noise, such as a clock time or
 number: 43@test counts a 43 only with a word starting "test" among the three words of
 letters on either side, on its own line, as plain-bot-names' vitest line had and its ps
 listing didn't. The Read tool's line numbers never count. Prints the newest three sources
-per number; exit 1 when one has none, 2 on a bad argument. The recap prints the transcript's
-path.
+per number, each with its time, and n/m also finds "n of m". A figure whose newest source is
+older than a commit on this checkout that changed more than docs, cards and shots is named with
+those commits: cel-605's "3 of 600 runs" came from a cut its next four commits changed, and the
+final tree's reruns gave 0 of 1,200. Rerun such a figure, or say which cut it measured. Exit 1
+when a number has no source, 2 on a bad argument. The recap prints the transcript's path.
 numbers.py --selftest
 """
-import json, re, sys
+import json, os, re, subprocess, sys
 
 REPORT = re.compile(r'\s*(?:\d+(?:\t|→))?== \S+: ')  # a report line, bare or read back with line numbers
 
 
 def events(path):
-    """(kind, text, call): 'src' for output the session didn't write, with the input of the
-    tool call that printed it when there is one; 'own' for what the session wrote."""
-    calls = {}
+    """(kind, text, call, ts): 'src' for output the session didn't write, with the input of the
+    tool call that printed it when there is one; 'own' for what the session wrote; ts is the
+    row's time, '' when it has none. Output of a call that read this transcript is its own
+    record read back, never a source: cel-605 grepped its 05:41 fuzz line at 06:46, after the
+    commits that changed what it measured."""
+    calls, record = {}, os.path.basename(path)
     for line in open(path, encoding='utf-8', errors='replace'):
         try:
             o = json.loads(line)
@@ -35,9 +41,10 @@ def events(path):
             continue
         if not isinstance(o, dict):
             continue
+        ts = o.get('timestamp') if isinstance(o.get('timestamp'), str) else ''
         a = o.get('attachment')
         if isinstance(a, dict) and a.get('type') == 'queued_command' and isinstance(a.get('prompt'), str):
-            yield 'src', a['prompt'], ''  # background results and other sessions' messages
+            yield 'src', a['prompt'], '', ts  # background results and other sessions' messages
             continue
         msg = o.get('message') if isinstance(o.get('message'), dict) else {}
         content = msg.get('content')
@@ -45,7 +52,7 @@ def events(path):
         if (o.get('type') == 'user' and not o.get('isCompactSummary')
                 and origin.get('kind') in ('human', 'peer', 'task-notification')):
             yield 'src', content if isinstance(content, str) else ' '.join(
-                x.get('text', '') for x in content or [] if isinstance(x, dict) and x.get('type') == 'text'), ''
+                x.get('text', '') for x in content or [] if isinstance(x, dict) and x.get('type') == 'text'), '', ts
             continue  # Pete's words, another session's message, a background result
         if not isinstance(content, list):
             continue
@@ -54,16 +61,18 @@ def events(path):
             if not isinstance(c, dict):
                 continue
             if c.get('type') == 'tool_result':
-                body = c.get('content')
+                body, call = c.get('content'), calls.pop(c.get('tool_use_id'), '')
+                if record in call:
+                    continue
                 yield 'src', body if isinstance(body, str) else ' '.join(
-                    x.get('text', '') for x in body or [] if isinstance(x, dict)), calls.pop(c.get('tool_use_id'), '')
+                    x.get('text', '') for x in body or [] if isinstance(x, dict)), call, ts
             elif mine and c.get('type') == 'text':
-                yield 'own', c.get('text') or '', ''
+                yield 'own', c.get('text') or '', '', ts
             elif mine and c.get('type') == 'tool_use':
                 text = json.dumps(c.get('input'), ensure_ascii=False)
                 if c.get('id'):
                     calls[c['id']] = text
-                yield 'own', text, ''
+                yield 'own', text, '', ts
 
 
 def words(s):
@@ -74,12 +83,18 @@ def words(s):
 
 def find(path, nums):
     near = {n: n.partition('@')[2].lower() for n in nums}
-    pats = {n: re.compile(r'(?<!\d)(?<!\d[.,])' + re.escape(n.partition('@')[0]) + r'(?!\d)(?![.,]\d)')
-            for n in nums}
+    def pat(n):
+        n = n.partition('@')[0]
+        a, slash, b = n.partition('/')  # 20/120 is how a PR writes vitest's "20 of 120"
+        body = (re.escape(a) + r'(?:/|\s+of\s+)' + re.escape(b) if slash and re.fullmatch(r'[\d,.]+', a + b)
+                else re.escape(n))
+        return re.compile(r'(?<!\d)(?<!\d[.,])' + body + r'(?!\d)(?![.,]\d)')
+    pats = {n: pat(n) for n in nums}
     hits = {n: [] for n in nums}
+    times = {n: [] for n in nums}
     echoes = {n: 0 for n in nums}
     seen = {n: set() for n in nums}  # the words the session wrote beside each number
-    for kind, text, call in events(path):
+    for kind, text, call, ts in events(path):
         for n, p in pats.items():
             for m in p.finditer(text):
                 head = re.split(r'\n|\\n', text[max(0, m.start() - 200):m.start()])[-1]
@@ -101,7 +116,26 @@ def find(path, nums):
                     echoes[n] += 1
                 else:
                     hits[n].append(text[max(0, m.start() - 160):m.end() + 100].replace('\n', ' '))
-    return {n: hits[n][-3:] for n in nums}, echoes
+                    times[n].append(ts)
+    return {n: hits[n][-3:] for n in nums}, echoes, {n: times[n][-3:] for n in nums}
+
+
+def changed_since(ts):
+    """The commits on this checkout after ts that change more than docs, cards and shots."""
+    m = re.match(r'(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)', ts)
+    if not m:
+        return []
+    try:
+        out = subprocess.run(['git', 'log', f'--since={m[1]} {m[2]} +0000', '--format=%h %s', 'HEAD', '--', '.',
+                              ':(exclude)*.md', ':(exclude)*.html', ':(exclude)*.png'],
+                             capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return out.stdout.splitlines() if out.returncode == 0 else []
+
+
+def when(ts):
+    return f"{ts[5:10]} {ts[11:16]} UTC" if re.match(r'\d{4}-\d\d-\d\dT\d\d:\d\d', ts) else 'no time'
 
 
 def main(argv):
@@ -115,24 +149,31 @@ def main(argv):
         if not n or at and not re.fullmatch(r'[A-Za-z]+', w):
             print(f'numbers.py: {a}: a number, and after @ one word of letters', file=sys.stderr)
             return 2
-    hits, echoes = find(argv[1], argv[2:])
+    hits, echoes, times = find(argv[1], argv[2:])
     missing = 0
     for n, ctxs in hits.items():
         if not ctxs:
             missing += 1
             print(f'== {n}: in no output the session didn\'t write'
                   + (', only its own words read back' if echoes[n] else ''))
-        for ctx in ctxs:
-            print(f'== {n}: ...{ctx}...')
+        for ctx, ts in zip(ctxs, times[n]):
+            print(f'== {n}: [{when(ts)}] ...{ctx}...')
+        newest = max(times[n], default='')
+        later = changed_since(newest)
+        if later:
+            print(f'== {n}: its newest source, {when(newest)}, is older than {len(later)} commit'
+                  f"{'' if len(later) == 1 else 's'} that changed more than docs ({'; '.join(later[:4])}"
+                  f"{'; ...' if len(later) > 4 else ''}): rerun it on this tree, or say which cut it measured")
     return 1 if missing else 0
 
 
 def selftest():
-    import os, tempfile, io, contextlib
+    import os, tempfile, io, contextlib, shutil
     said = lambda t: {'type': 'assistant', 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': t}]}}
     result = lambda body, i=None: {'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': i, 'content': body}]}}
     ran = lambda i, inp: {'type': 'assistant', 'message': {'role': 'assistant', 'content': [{'type': 'tool_use', 'id': i, 'input': inp}]}}
     note = lambda kind, t: {'type': 'user', 'origin': {'kind': kind}, 'message': {'content': t}}
+    fd, path = tempfile.mkstemp(suffix='.jsonl')
     rows = [
         result('growth 197% overall'),
         said('Posting 83% and $15.32'),
@@ -156,14 +197,17 @@ def selftest():
         result('elapsed 0:43'), result('    43\tthe tests below'), result('total 43\ntests below'),
         result('run 7 old'), result('run 7 mid'), result('run 7 a'), result('run 7 new'),
         ran('e1', {'command': 'echo 61,280 97%'}), result('61,280 97%', 'e1'),  # what it just typed, printed back
+        {**result('Error: 3 of 600 runs. The first:'), 'timestamp': '2026-11-29T05:41:07.120Z'},  # cel-605, an earlier cut
+        {**result('Tests  0 failed, 0 of 1200 runs'), 'timestamp': '2026-11-29T07:00:00.000Z'},  # the final tree's rerun
+        ran('g1', {'command': f'python3 find.py {path} 600'}),
+        {**result('2026-11-29T05:41:07 | Error: 3 of 600 runs', 'g1'), 'timestamp': '2026-11-29T06:46:06.000Z'},  # its record, read back
     ]
-    fd, path = tempfile.mkstemp(suffix='.jsonl')
     with os.fdopen(fd, 'w') as f:
         f.write('not json\n[]\n' + '\n'.join(json.dumps(r) for r in rows) + '\n')
     try:
         nums = ['97%', '61,280', '1,280', '$15.32', '83%', '42', '7', '16/16', '55%', '20000', '820', '4.39:1',
                 '43', '43@test', '43@build']
-        hits, echoes = find(path, nums)
+        hits, echoes, _ = find(path, nums)
         assert hits['16/16'] == ['ran PACK=swain 16/16'], hits['16/16']   # another session; not its own file read back
         assert hits['820'] == [] and echoes['820'] == 1, hits['820']       # 820ms, from the file it wrote
         assert hits['55%'] == [], hits['55%']                              # a compaction summary is no source
@@ -186,6 +230,29 @@ def selftest():
             assert main(['numbers.py', path, '97%', '42']) == 0
         with contextlib.redirect_stderr(io.StringIO()):
             assert main(['numbers.py', path, '43@e2e']) == 2 and main(['numbers.py', path, '@test']) == 2
+        repo, here = tempfile.mkdtemp(), os.getcwd()
+        git = lambda *a, at=None: subprocess.run(
+            ['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.hooksPath=/dev/null', *a], cwd=repo,
+            check=True, capture_output=True, env={**os.environ, **({'GIT_AUTHOR_DATE': at, 'GIT_COMMITTER_DATE': at} if at else {})})
+        git('init', '-q')
+        for name, at, subject in (('a.ts', '2026-11-29T05:00:00Z', 'before'), ('a.ts', '2026-11-29T05:45:24Z', 'fix ears'),
+                                  ('notes.md', '2026-11-29T06:08:26Z', 'docs')):
+            with open(os.path.join(repo, name), 'a') as f:
+                f.write(subject + '\n')
+            git('add', name)
+            git('commit', '-q', '-m', subject, at=at)
+        fix = subprocess.run(['git', 'log', '-1', '--format=%h', 'HEAD~1'], cwd=repo, capture_output=True, text=True).stdout.strip()
+        try:
+            os.chdir(repo)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                rc = main(['numbers.py', path, '3/600', '0/1200', '97%'])
+        finally:
+            os.chdir(here)
+            shutil.rmtree(repo, ignore_errors=True)
+        got = out.getvalue()
+        assert rc == 0 and '== 3/600: [11-29 05:41 UTC] ...Error: 3 of 600 runs' in got, got   # n/m finds "n of m"
+        assert f'== 3/600: its newest source, 11-29 05:41 UTC, is older than 1 commit that changed more than docs ({fix} fix ears)' in got, got
+        assert 'docs)' not in got.replace('more than docs', '') and got.count('is older than') == 1, got  # not 0/1200, not a time-less 97%
     finally:
         os.unlink(path)
     print('numbers selftest: ok')
