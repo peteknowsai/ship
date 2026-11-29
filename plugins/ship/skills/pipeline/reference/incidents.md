@@ -288,7 +288,7 @@ its pre-flight is still on the driver. A Convex repo with no `backend:` line and
   step (verify: Write qa.md).
 
 - **Safari won't load local CSS into a storyboard's srcdoc frames over file://**
-  (2026-10-13). For Safari, serve its folder over http (`python3 -m http.server`).
+  (2026-10-13). For Safari, serve the storyboard's folder over http (`python3 -m http.server`).
 - **Idealized-input tests hide writer/reader contract drift.** Unit tests over hand-built
   rows passed while the real ledger writers produced garbage for two of three metrics
   (one always 100%, one always null); only the adversarial review caught it.
@@ -332,7 +332,7 @@ its pre-flight is still on the driver. A Convex repo with no `backend:` line and
   again). No read is out when the walk starts and none starts during it; a fix made after
   the walk reruns the steps it touched. A figure goes stale too: cel-605 quoted "3 of
   600 fuzz runs" from a run its next commits changed, and the final tree gave 0 of 1,200;
-  `numbers.py` names those commits.
+  `numbers.py` now flags it.
 
 ## The worktree guard
 
