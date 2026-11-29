@@ -1,7 +1,7 @@
 #!/bin/bash
 # Mr StatusLine — Claude Code statusline
 # Distilled to what Pete acts on: which ship · does it need me · context · week quota.
-# Worktree = the ship slug. /ship writes .ship-stage at the git root.
+# Worktree = the ship slug. A ship writes .ship-stage at the git root.
 
 input=$(cat)
 
@@ -62,7 +62,7 @@ fi
 model_name=$(printf '%s' "$model_name" | sed 's/ *([^)]*)//g')
 
 # A ship aimed at another repo can't move the session's cwd (EnterWorktree refuses a
-# foreign worktree), so /ship leaves the worktree's path under this session's id.
+# foreign worktree), so a ship leaves the worktree's path under this session's id.
 # Follow it while that worktree still carries a stage marker; teardown ends it.
 if [ "$HAS_JQ" -eq 1 ]; then
   ship_ptr="$HOME/.claude/ship-active/$(echo "$input" | jq -r '.session_id // "none"' 2>/dev/null)"
@@ -105,7 +105,7 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
   [ -n "$main_wt" ] && repo_name=$(basename "$main_wt")
 fi
 
-# ---- ship stage (worktree pipeline marker written by /ship) ----
+# ---- ship stage (worktree pipeline marker written by a ship) ----
 ship_stage=""
 if [ -n "$git_root" ] && [ -f "$git_root/.ship-stage" ]; then
   ship_stage=$(head -1 "$git_root/.ship-stage" | tr -d ' \n' | tr '[:upper:]' '[:lower:]')
