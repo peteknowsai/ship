@@ -45,6 +45,8 @@ Declared as plugin `dependencies` (Claude Code will prompt/handle them): **super
 /plugin install ship@ship
 ```
 
+The plugin brings the `ship:pipeline` skill, which also starts on its own for a change request, and `/ship:pipeline <idea>` types it. `/launch` is a personal command on top: a file at `~/.claude/commands/launch.md` whose body says to invoke `ship:pipeline` with the arguments. Plugin commands are always namespaced, and Claude Code's own built-in holds `/ship`.
+
 If you want the bundled status line, point your `statusLine` at it (or let the plugin's `statusLine` field wire it).
 
 ## Tab groups in Chrome
