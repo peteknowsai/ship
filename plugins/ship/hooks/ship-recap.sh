@@ -1,5 +1,5 @@
 #!/bin/bash
-# /ship recap after a compaction. Registered as a SessionStart hook with matcher "compact":
+# Ship recap after a compaction. Registered as a SessionStart hook with matcher "compact":
 # whatever it prints lands in the fresh context, so a squeezed session rereads the ship's
 # state from disk (marker, saved task list, done tasks, branch commits) instead of trusting
 # the summary. Silent outside a ship. `ship-recap.sh --selftest` is its check.
@@ -19,7 +19,7 @@ recap() {
   stage=$(head -1 "$root/.ship-stage" | tr -d ' \n')
   branch=$(git -C "$root" branch --show-current 2>/dev/null)
   route="$root/.ship-route.json"; done_file="$root/.ship-done"
-  echo "/ship recap after compaction, read from disk (trust it over the summary):"
+  echo "Ship recap after compaction, read from disk (trust it over the summary):"
   echo "- worktree $root, branch ${branch:-?}, stage $stage"
   # gh's -R is origin's owner/repo, read from the remote: typed from memory, it has named
   # the Vercel team (pkai) instead of the GitHub owner (prompt-cache, 2026-11-06).

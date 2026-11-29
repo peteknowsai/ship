@@ -1,9 +1,9 @@
 ---
 name: pipeline
-description: Use for any code change in a product/web repo, quick fix to full feature. Ship sizes the ceremony itself and stops only when Pete's taste or a risky merge is in play. Explicit verbs pin the process, "/ship express <tweak>" and "/ship design <idea>"; anything else sizes itself. EXPRESS (a tweak, no spec or plan, straight to a tested merge), SELF-DIRECTED (writes its own plan, builds, reviews, tests and merges with no stops), or GATED (a storyboard Pete locks, and a plan card when it has a call for him), and a gate fires only when Pete's answer would change what gets built. Auto-triggers on change requests; you never type it. Do NOT use for a question or pure analysis. Never edit main directly.
+description: Use for any code change in a product/web repo, quick fix to full feature. Ship sizes the ceremony itself and stops only when Pete's taste or a risky merge is in play. Explicit verbs pin the process, "/launch express <tweak>" and "/launch design <idea>"; anything else sizes itself. EXPRESS (a tweak, no spec or plan, straight to a tested merge), SELF-DIRECTED (writes its own plan, builds, reviews, tests and merges with no stops), or GATED (a storyboard Pete locks, and a plan card when it has a call for him), and a gate fires only when Pete's answer would change what gets built. Auto-triggers on change requests; you never type it. Do NOT use for a question or pure analysis. Never edit main directly.
 ---
 
-# /ship — idea to merged, in one command
+# /launch — idea to merged, in one command
 
 You run a feature from idea to merged. Pete is heavy in DISCOVER (his taste), glances at a
 card only when it needs him, and comes back at the end. Everything else is automatic: ship
@@ -32,12 +32,12 @@ management (`wt` owns birth to death); a promotion script that is Pete's ritual.
 
 ## Verbs and sizing
 
-The first word pins the process: `express` or `design`. Anything else, a bare `/ship <idea>`
+The first word pins the process: `express` or `design`. Anything else, a bare `/launch <idea>`
 or the auto-trigger, sizes itself. Every verb rides the same rails.
 
-- **`/ship express <tweak>`** pins EXPRESS. It pins ceremony down, never safety: a money
+- **`/launch express <tweak>`** pins EXPRESS. It pins ceremony down, never safety: a money
   path or a taste call promotes per the mid-flight rule regardless.
-- **`/ship design <idea>`** pins GATED and the full design workshop (storyboard, rounds,
+- **`/launch design <idea>`** pins GATED and the full design workshop (storyboard, rounds,
   lock, a plan card when it has a call, plan, build). Pete is saying taste is in play; never downgrade it,
   however mechanical the work looks. With no card key, in a repo whose `board:` names one,
   stage 0 files its card before the fork (Pete, 2026-11-06).

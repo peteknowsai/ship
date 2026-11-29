@@ -1,11 +1,13 @@
-# ship — the /ship plugin repo
+# ship — the /launch plugin repo
 
-The Claude Code plugin behind `/ship` (marketplace `peteknowsai/ship`). Skills live in
-`plugins/ship/skills/` (`pipeline` is /ship itself, plus `verify`); the pipeline's rare
+The Claude Code plugin behind `/launch` (marketplace `peteknowsai/ship`). Skills live in
+`plugins/ship/skills/` (`pipeline` is /launch itself, plus `verify`); the pipeline's rare
 shapes, contract keys, card rules and reader briefs sit in its `reference/`. The bare
-`/ship` slash command is a *personal* command at `~/.claude/commands/ship.md` (a thin
+`/launch` slash command is a *personal* command at `~/.claude/commands/launch.md` (a thin
 dispatcher to `ship:pipeline`) — plugin commands are always namespaced `plugin:command`,
-so a command in this repo would surface as the awkward `/ship:ship`. Don't add one back.
+so a command in this repo would surface as the awkward `/ship:launch`. Don't add one back.
+It was `/ship` until Claude Code 2.1.331 took that name for a built-in, which keeps a
+custom `/ship` from loading at all (2026-11-23; renamed 2026-11-28).
 
 ## Checks
 
@@ -65,7 +67,7 @@ the text they loaded at startup — only new sessions get the change.
 
 ## House rules
 
-- Every change rides a `wt` worktree off main, however small — same rails /ship itself uses.
+- Every change rides a `wt` worktree off main, however small — same rails a ship itself uses.
 - Skill authoring discipline (pressure-test first) comes from skill-creator / superpowers
   writing-skills — this repo adds no workflow of its own.
 - **The pipeline skill stays under 1,000 lines.** It loads whole on every run. A lesson from
