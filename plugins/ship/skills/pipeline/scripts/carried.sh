@@ -116,7 +116,7 @@ selftest() {
     echo mine >> z.ts; git commit -qam "own z"; git push -q origin feature/onz
     rc=0; out=$(printf '9 feature/z true\n10 feature/onz false\n' | carried feature/onz 2>/dev/null) || rc=$?
     [ "$rc" = 0 ] && [ -z "$out" ] || exit 22                 # its own line in z.ts brings none of #9's
-    git checkout -q -b feature/undo origin/feature/other; git revert -q --no-edit HEAD; git push -q origin feature/undo
+    git checkout -q -b feature/undo origin/feature/other; git revert --no-edit HEAD >/dev/null; git push -q origin feature/undo
     rc=0; out=$(printf '2 feature/other false\n12 feature/undo false\n' | carried feature/undo 2>/dev/null) || rc=$?
     [ "$rc" = 0 ] && [ -z "$out" ] || exit 23                 # carried, then reverted: it lands none of #2
   ); then
