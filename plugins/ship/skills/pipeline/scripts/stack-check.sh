@@ -43,14 +43,13 @@ skip() { say "$1" "–" "unreleased: $2"; }
 # The git row, from a project's JSON. A project's first git deploy goes to production from
 # whatever branch pushed it: phomes' went live from feature/direct-loan-qualifier while this
 # row read "production = main", since it read only the setting.
-git_check() {  # $1: the project's JSON, $2: the production branch
-  local repo branch live
+git_check() {  # $1: the project's JSON, $2: the production branch, $3: the branch production serves
+  local repo branch live=${3:-}
   repo=$(jq -r '.link.repo // empty' <<<"$1"); branch=$(jq -r '.link.productionBranch // empty' <<<"$1")
-  live=$(jq -r '.targets.production.meta.githubCommitRef // empty' <<<"$1")
   if [ -z "$repo" ]; then say git ✗ "not linked to a repo: a push deploys nothing, and a plain vercel deploy lands on production"
   elif [ "$branch" != "$2" ]; then say git ✗ "production branch is '$branch', not $2"
   elif [ -n "$live" ] && [ "$live" != "$2" ]; then
-    say git ✗ "production serves $live, not $2: promote a $2 deployment (vercel promote <url>), or deploy $2's to production"
+    say git ✗ "production serves $live, not $2: if $2 has never deployed here, give production the placeholder (reference/incidents.md, 'first deployment'); else vercel promote <url of the last $2 deployment that was live>"
   else say git ✓ "$(jq -r '.link.org // .link.projectNamespace // ""' <<<"$1")/$repo, production = $2"; fi
 }
 if [ "${1:-}" = --selftest ]; then
@@ -67,11 +66,11 @@ if [ "${1:-}" = --selftest ]; then
   ok 'only an older vercel: no pick, and the message names it' \
      'out=$(with "$t/old"); [ $? = 1 ] && grep -q "found: $t/old/vercel)" <<<"$out"'
   ok 'no vercel at all: no pick' 'out=$(with "$t/none"); [ $? = 1 ] && grep -q "found: none" <<<"$out"'
-  proj() { jq -nc --arg ref "${1:-}" '{link: {org: "o", repo: "r", productionBranch: "main"}}
-    + if $ref == "" then {} else {targets: {production: {meta: {githubCommitRef: $ref}}}} end'; }
+  proj() { echo '{"link": {"org": "o", "repo": "r", "productionBranch": "main"}}'; }
   ok 'production serving a feature branch is crossed, though the setting says main' \
-     'out=$(git_check "$(proj feature/x)" main); grep -q "✗ production serves feature/x, not main" <<<"$out"'
-  ok 'production serving main passes' 'out=$(git_check "$(proj main)" main); grep -q "✓ o/r, production = main" <<<"$out"'
+     'out=$(git_check "$(proj)" main feature/x; echo "bad=$bad crossed=$crossed")
+      grep -q "✗ production serves feature/x, not main" <<<"$out" && grep -q "^bad=1 crossed=1$" <<<"$out"'
+  ok 'production serving main passes' 'out=$(git_check "$(proj)" main main); grep -q "✓ o/r, production = main" <<<"$out"'
   ok 'no production deploy yet passes' 'out=$(git_check "$(proj)" main); grep -q "✓ o/r, production = main" <<<"$out"'
   [ $fail = 0 ] && echo "stack-check self-test: 0 failed" || echo "stack-check self-test: failed"
   exit $fail
@@ -95,7 +94,11 @@ for arg in "$@"; do
   crossed=0; unchecked=0
   echo "$project${unreleased:+ (unreleased)}"
   info=$(api "/v9/projects/$project?teamId=$team")
-  git_check "$info" "$prod"
+  # what production serves is the deployment behind its address. .targets.production is only
+  # the newest production build, live or not: comal's is a cancelled one
+  addr=$(jq -r '.targets.production | (.meta.branchAlias // "") as $b | [.alias[]? | select(. != $b)][0] // empty' <<<"$info")
+  live=; [ -n "$addr" ] && live=$(api "/v13/deployments/$addr?teamId=$team" | jq -r '.meta | .githubCommitRef // .gitlabCommitRef // .bitbucketCommitRef // empty')
+  git_check "$info" "$prod" "$live"
 
   guard=$(jq -r '.ssoProtection.deploymentType // "none"' <<<"$info")
   case "$guard" in
