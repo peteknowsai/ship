@@ -44,10 +44,6 @@ These are facts, not process — the process lives in SKILL.md.
   entered its worktree, compacted, and its first browser call was refused a redeem script
   under the main checkout and took the same file under the worktree. Hence verify tries
   the launch directory, then the worktree, then inline shots.
-- **Landed worktrees piled up in cells, 82 GB of instances with them** (2026-09-24).
-  Three held a later ship's branch because a session had switched branches inside a
-  finished tree: cells names each instance after the branch, so every switch orphaned one.
-  Cells' `pre-remove` hook runs `make wt-clean` on every removal.
 - **Cross-repo `EnterWorktree` silently doesn't take.** It only adopts worktrees of the
   session's *primary* repo. Against any other repo the cwd never moves and the status
   line stays blind — the worktree and `.ship-stage` are real but invisible. Work by
@@ -143,8 +139,7 @@ Most entries below are about `backend: per-branch`, a database preview per branc
 2026-10-14 a Convex repo defaults to `copy`: `branch-db.py` makes the worktree its own dev
 deployment with `convex deployment create dev/<branch> --expiration`, and copies dev into it. A
 local deployment was ruled out: it dies with `convex dev`, Stripe, Clerk and the phone can't
-reach it, and its Node actions run on the Mac. Measured on homebody: about 95 seconds, 5,790
-documents and 98 MB of stored files. The CLI can't delete a deployment, so the expiry is the
+reach it, and its Node actions run on the Mac. The CLI can't delete a deployment, so the expiry is the
 cleanup. `convex env set` reads stdin; `--from-file <(...)` sees an empty file. `convex import`
 needs a folder with a package.json even with `--deployment`. A deployment runs one snapshot
 export at a time ("already requested or in progress"), so two worktrees copying dev at once
@@ -289,9 +284,11 @@ its pre-flight is still on the driver. A Convex repo with no `backend:` line and
 
 - **Safari won't load local CSS into a storyboard's srcdoc frames over file://**
   (2026-10-13). For Safari, serve the storyboard's folder over http (`python3 -m http.server`).
-- **Idealized-input tests hide writer/reader contract drift.** Unit tests over hand-built
-  rows passed while the real ledger writers produced garbage for two of three metrics
-  (one always 100%, one always null); only the adversarial review caught it.
+- **Idealized-input tests hide contract drift.** Tests over hand-built ledger rows passed
+  while the real writers left two of three metrics garbage. A fake does it too: cel-610's
+  audio flush fake only counted, while the real one says playback stopped, so a cut answer
+  saved whole, twice, until the Simulator walk. A fake does what the real one does on the
+  path under test.
 - **A fix that rebuilds the rule a finding was about is code no reader has seen**
   (eca-finder stable-class-ids, 2026-11-05: the first fix redesigned the id rule, and a read
   of it found 12 real, two high). A fix rebuilds the rule when it changes what the rule
@@ -327,6 +324,9 @@ its pre-flight is still on the driver. A Convex repo with no `backend:` line and
   neither app let you react to your own line, which cost a fix round and a step rewritten
   mid-walk. Each control a case presses either exists on main, found in its code or a
   snapshot before the plan is written, or is built by a task the plan names.
+- **A QA case through Pete's Mac's speakers and mic** (cel-610, 2026-11-29): the plan named
+  two other cases as his, and TEST parked on this one, since no agent plays sound through
+  his Mac, until Pete said go on.
 - **A read still out while QA walks moves code the walk proved** (the same ship: a read
   launched mid-walk led to a fix that changed what step 7 had proved, and step 7 ran
   again). No read is out when the walk starts and none starts during it; a fix made after
@@ -376,14 +376,13 @@ Lessons from handing work to a subagent.
 - **A reader's report back in seconds, naming an error or showing no sign it read the
   diff, is a rerun, never a clean bill** (2026-09: the retry found five, two serious).
 - **A worker has auto-opened PRs and committed unprompted** — git stays with the driver,
-  whoever drafts. One also committed its own result markdown into the repo, and a `--hard`
-  reset cleaning that up ate an unstaged driver edit: a worker reports its result and
+  whoever drafts. A `--hard` reset cleaning up one's commit ate an unstaged driver edit: a worker reports its result and
   never commits, and workers never run `git reset/checkout/stash`.
 - **A read-only brief needs the driver to check it held** — nothing enforces read-only at
   the tool layer for a general subagent. A design-QA round briefed as judge-only applied
   its own fixes to a tree the driver believed was frozen. Eyeball `git status` after any
   verify or QA walk; dirt means the round was incomplete, not that the feature works.
 - **A touch-only file allowlist collides with "whole suite green"** whenever the planned
-  behavior change invalidates an assertion in a test file outside the list — two of three
-  dispatches stopped mid-run to ask permission, each costing a resume round-trip. Briefs
+  behavior change invalidates an assertion in a test file outside the list: two of three
+  dispatches stopped to ask. Briefs
   say so up front: test files whose assertions the change invalidates are always in scope.
