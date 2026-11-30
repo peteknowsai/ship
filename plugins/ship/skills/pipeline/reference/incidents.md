@@ -25,13 +25,11 @@ These are facts, not process — the process lives in SKILL.md.
   folder, `EnterWorktree` refused with "not in a git repository", Bash kept resetting
   there, and chrome-devtools would save shots only under the dead path, recreating it.
   joined-search had to drive its whole worktree by absolute path.
-  `ExitWorktree` first doesn't prevent it (eca-finder class-id-followups, 2026-11-05): it
-  answered that the session was back in the main checkout, and two Bash calls later the
-  shell reset into the worktree `wt remove` had just deleted, and kept resetting there. The
-  second ship's `EnterWorktree` took that folder as its origin, its `ExitWorktree` answered
-  that the original directory no longer exists and stayed put, and chrome-devtools refused
-  shots under the main checkout, the new worktree and the dead path alike; shots taken
-  with no `filePath` still saved under the session's `tool-results/`.
+  `ExitWorktree` first doesn't prevent it (eca-finder class-id-followups, 2026-11-05): two
+  Bash calls later the shell reset into the deleted worktree and stayed, the next ship's
+  `EnterWorktree` took that folder as its origin and couldn't leave it, and chrome-devtools
+  refused shots under every path; shots with no `filePath` still saved under the session's
+  `tool-results/`.
 
 - **The browser writes screenshots only inside the session's workspace roots**
   (2026-09-24, when gstack's `/browse` gave way to the chrome-devtools MCP). A verifier
@@ -157,8 +155,7 @@ its pre-flight is still on the driver. A Convex repo with no `backend:` line and
   until `launchctl print gui/$UID/<label>` fails, then bootstrap, retrying once on error 5.
 
 - **Main is production, so the build does the production push (2026-09-24, cells-app).**
-  A manual "network deploy after merge" step was forgotten or run from the wrong checkout;
-  now each pack's Vercel production build pushes its Convex functions (drop check first)
+  Each pack's Vercel production build pushes its Convex functions (drop check first)
   before building the app, with the deploy key only in the Production environment. Ship
   watches those builds after landing and never pushes a production database itself.
 - **A session started on a deployment without an automation bypass never wakes again.** Eve
@@ -327,6 +324,10 @@ its pre-flight is still on the driver. A Convex repo with no `backend:` line and
 - **A QA case through Pete's Mac's speakers and mic** (cel-610, 2026-11-29): the plan named
   two other cases as his, and TEST parked on this one, since no agent plays sound through
   his Mac, until Pete said go on.
+- **A paid batch fanned out on an unproven walker** (phomes direct-loan-qualifier,
+  2026-11-30): the walker read the visitor id before the first send made it, and eight paid
+  chats went before one reached an answer. One paid case runs to its second turn, its log
+  read, before the rest start.
 - **A read still out while QA walks moves code the walk proved** (the same ship: a read
   launched mid-walk led to a fix that changed what step 7 had proved, and step 7 ran
   again). No read is out when the walk starts and none starts during it; a fix made after
