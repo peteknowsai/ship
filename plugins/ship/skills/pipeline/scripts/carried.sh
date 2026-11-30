@@ -2,8 +2,9 @@
 # carried.sh <owner/repo>: run from a ship's worktree at LAND, the older open PRs whose
 # commits this branch carries, copied (git cherry's "-") or as-is (the same sha on both
 # sides), leaving out what main already has, by commit or by content: only the files a
-# commit touched that differ between this branch and main are listed, and a commit with none
-# left is no hit (cel-596 carried #656's flag-key commit after CEL-595 landed the same lines).
+# commit touched that differ between this branch and main, and that the commit picked onto
+# main would still change, are listed, and a commit with none left is no hit (cel-596
+# carried #656's flag-key commit after CEL-595 landed the same lines).
 # One line per shared commit:
 #   #<n> <draft|ready> <branch> <sha> <docs|code> <file count> files: <first five>
 # docs means every file is under specs/ or docs/, or Markdown. Exit 1 when there is any,
@@ -23,8 +24,9 @@ docs_only() {  # stdin: one path per line
 }
 
 carried() {  # stdin: "<n> <branch> <isDraft>" per open PR; $1: this branch
-  local me=$1 prs mine=0 hits=0 unchecked=0 n branch draft sha copies onmain ours theirs shared files f
+  local me=$1 prs mine=0 hits=0 unchecked=0 n branch draft sha copies onmain ours theirs shared files changed pick
   prs=$(cat)
+  changed=$(git diff --name-only --no-renames origin/main HEAD) || return 2  # paths from the top, quoted as git show quotes them
   while read -r n branch draft; do
     if [ "$branch" = "$me" ]; then mine=$n; fi
   done <<<"$prs"
@@ -49,12 +51,14 @@ carried() {  # stdin: "<n> <branch> <isDraft>" per open PR; $1: this branch
       continue
     fi
     for sha in $shared; do
-      files=$(git show --name-only --format= "$sha") || return 2
-      files=$(while read -r f; do  # what this branch would bring to main
-        if [ -n "$f" ] && ! git diff --quiet origin/main HEAD -- "$f"; then echo "$f"; fi
-      done <<<"$files")
+      files=$(git show --name-only --no-renames --format= "$sha") || return 2
+      files=$(comm -12 <(sort <<<"$files") <(sort <<<"$changed"))  # what this branch would bring to main
+      if [ -n "$files" ] && pick=$(git merge-tree --write-tree --merge-base "$sha^" origin/main "$sha" 2>/dev/null); then
+        pick=$(git diff --name-only --no-renames origin/main "$pick") || return 2  # what main would still gain from it
+        files=$(comm -12 <(sort <<<"$files") <(sort <<<"$pick"))
+      fi  # a conflict, or a root commit, keeps the files
       if [ -z "$files" ]; then
-        echo "carried: #$n ${sha:0:9}: main already holds its files as this branch has them, so no hit" >&2
+        echo "carried: #$n ${sha:0:9}: nothing it touched would land with this branch, so no hit" >&2
         continue
       fi
       hits=$((hits + 1))
@@ -69,7 +73,7 @@ carried() {  # stdin: "<n> <branch> <isDraft>" per open PR; $1: this branch
 }
 
 selftest() {
-  local t; t=$(mktemp -d)
+  local t; t=$(mktemp -d "${TMPDIR:-/tmp}/carried.XXXXXX")
   if ( set -e; cd "$t"
     git init -q --bare origin.git; git clone -q origin.git w 2>/dev/null; cd w
     git config user.email t@t; git config user.name t
@@ -103,6 +107,18 @@ selftest() {
     rc=0; out=$(printf '9 feature/z true\n10 feature/onz false\n' | carried feature/onz 2>/dev/null) || rc=$?
     [ "$rc" = 1 ] && [[ "$out" == "#9 draft feature/z "*" code 1 files: z2.ts "* ]] || exit 18  # z.ts: main has it
     [ "$(wc -l <<<"$out")" -eq 1 ] || exit 19                 # the z.ts commit is no hit; only z2.ts's is
+    rc=0; out=$(mkdir -p sub && cd sub && printf '9 feature/z true\n10 feature/onz false\n' | carried feature/onz 2>/dev/null) || rc=$?
+    [ "$rc" = 1 ] && [ "$(wc -l <<<"$out")" -eq 1 ] || exit 21  # the same answer from a subdirectory
+    git checkout -q main; echo z2 > z2.ts; echo v > v.ts; git add z2.ts v.ts; git commit -qm "same z2"
+    git push -q origin main; git checkout -q feature/onz; git merge -q --no-edit origin/main
+    rc=0; out=$(mkdir -p sub && cd sub && printf '9 feature/z true\n10 feature/onz false\n' | carried feature/onz 2>/dev/null) || rc=$?
+    [ "$rc" = 0 ] && [ -z "$out" ] || exit 20                 # all of #9 on main by content: exit 0, as cel-596 was
+    echo mine >> z.ts; git commit -qam "own z"; git push -q origin feature/onz
+    rc=0; out=$(printf '9 feature/z true\n10 feature/onz false\n' | carried feature/onz 2>/dev/null) || rc=$?
+    [ "$rc" = 0 ] && [ -z "$out" ] || exit 22                 # its own line in z.ts brings none of #9's
+    git checkout -q -b feature/undo origin/feature/other; git revert -q --no-edit HEAD; git push -q origin feature/undo
+    rc=0; out=$(printf '2 feature/other false\n12 feature/undo false\n' | carried feature/undo 2>/dev/null) || rc=$?
+    [ "$rc" = 0 ] && [ -z "$out" ] || exit 23                 # carried, then reverted: it lands none of #2
   ); then
     echo "carried selftest: ok"; rm -rf "$t"
   else
