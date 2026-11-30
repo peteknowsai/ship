@@ -27,7 +27,7 @@ These are facts, not process — the process lives in SKILL.md.
   joined-search had to drive its whole worktree by absolute path.
   `ExitWorktree` first doesn't prevent it (eca-finder class-id-followups, 2026-11-05): two
   Bash calls later the shell reset into the deleted worktree and stayed, the next ship's
-  `EnterWorktree` took that folder as its origin and couldn't leave it, and chrome-devtools
+  `EnterWorktree` took that folder as its origin and its `ExitWorktree` stayed put, and chrome-devtools
   refused shots under every path; shots with no `filePath` still saved under the session's
   `tool-results/`.
 
@@ -284,7 +284,7 @@ its pre-flight is still on the driver. A Convex repo with no `backend:` line and
 - **Idealized-input tests hide contract drift.** Tests over hand-built ledger rows passed
   while the real writers left two of three metrics garbage. A fake does it too: cel-610's
   audio flush fake only counted, while the real one says playback stopped, so a cut answer
-  saved whole, twice, until the Simulator walk. A fake does what the real one does on the
+  saved twice, once whole, until the Simulator walk. A fake does what the real one does on the
   path under test.
 - **A fix that rebuilds the rule a finding was about is code no reader has seen**
   (eca-finder stable-class-ids, 2026-11-05: the first fix redesigned the id rule, and a read
@@ -321,14 +321,14 @@ its pre-flight is still on the driver. A Convex repo with no `backend:` line and
   neither app let you react to your own line, which cost a fix round and a step rewritten
   mid-walk. Each control a case presses either exists on main, found in its code or a
   snapshot before the plan is written, or is built by a task the plan names.
-- **A QA case through Pete's Mac's speakers and mic** (cel-610, 2026-11-29): the plan named
-  two other cases as his, and TEST parked on this one, since no agent plays sound through
-  his Mac, until Pete said go on.
+- **A QA case through Pete's Mac's real speakers and mic is his** (cel-610, 2026-11-29): the
+  plan named two other cases as his, and TEST parked on this one, since no agent plays sound
+  through his speakers, until Pete said go on.
 - **A paid batch fanned out on an unproven walker** (phomes direct-loan-qualifier,
-  2026-11-30): the walker read the visitor id before the first send made it, and eight paid
+  2026-11-30): the walker read the visitor id before the first send made it, one of three walker bugs, and eight paid
   chats went before one reached an answer. One paid case runs to its second turn, its log
   read, before the rest start.
-- **A read still out while QA walks moves code the walk proved** (the same ship: a read
+- **A read still out while QA walks moves code the walk proved** (eca-finder stable-class-ids: a read
   launched mid-walk led to a fix that changed what step 7 had proved, and step 7 ran
   again). No read is out when the walk starts and none starts during it; a fix made after
   the walk reruns the steps it touched. A figure goes stale too: cel-605 quoted "3 of
@@ -377,7 +377,7 @@ Lessons from handing work to a subagent.
 - **A reader's report back in seconds, naming an error or showing no sign it read the
   diff, is a rerun, never a clean bill** (2026-09: the retry found five, two serious).
 - **A worker has auto-opened PRs and committed unprompted** — git stays with the driver,
-  whoever drafts. A `--hard` reset cleaning up one's commit ate an unstaged driver edit: a worker reports its result and
+  whoever drafts. A `--hard` reset cleaning up a worker's commit ate an unstaged driver edit: a worker reports its result and
   never commits, and workers never run `git reset/checkout/stash`.
 - **A read-only brief needs the driver to check it held** — nothing enforces read-only at
   the tool layer for a general subagent. A design-QA round briefed as judge-only applied
