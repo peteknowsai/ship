@@ -6,7 +6,7 @@
 # (the Production deploy key, pk_live, prod's Convex settings) print as skipped, not crossed.
 # Checks, per project:
 #   git      linked to a repo, production branch main (or --production-branch, for a repo
-#            that builds production from a release branch)
+#            that builds production from a release branch), and production serving it now
 #   guard    protection at least all_except_custom_domains (the custom domain may be public,
 #            every *.vercel.app URL needs a login)
 #   convex   CONVEX_DEPLOY_KEY on Production only (the production build pushes functions)
@@ -33,6 +33,26 @@ pick_vercel() {
   echo "stack-check did not run, so this is no pass: no vercel on PATH has 'env pull --project' (found: ${found:-none}). Put a current vercel CLI first on PATH, then rerun" >&2
   return 1
 }
+bad=0 crossed=0 unchecked=0
+say() {
+  printf '  %-7s %s %s\n' "$1" "$2" "$3"
+  case "$2" in "✗") bad=1; crossed=$((crossed + 1)) ;; "?") unchecked=$((unchecked + 1)) ;; esac
+  return 0
+}
+skip() { say "$1" "–" "unreleased: $2"; }
+# The git row, from a project's JSON. A project's first git deploy goes to production from
+# whatever branch pushed it: phomes' went live from feature/direct-loan-qualifier while this
+# row read "production = main", since it read only the setting.
+git_check() {  # $1: the project's JSON, $2: the production branch
+  local repo branch live
+  repo=$(jq -r '.link.repo // empty' <<<"$1"); branch=$(jq -r '.link.productionBranch // empty' <<<"$1")
+  live=$(jq -r '.targets.production.meta.githubCommitRef // empty' <<<"$1")
+  if [ -z "$repo" ]; then say git ✗ "not linked to a repo: a push deploys nothing, and a plain vercel deploy lands on production"
+  elif [ "$branch" != "$2" ]; then say git ✗ "production branch is '$branch', not $2"
+  elif [ -n "$live" ] && [ "$live" != "$2" ]; then
+    say git ✗ "production serves $live, not $2: promote a $2 deployment (vercel promote <url>), or deploy $2's to production"
+  else say git ✓ "$(jq -r '.link.org // .link.projectNamespace // ""' <<<"$1")/$repo, production = $2"; fi
+}
 if [ "${1:-}" = --selftest ]; then
   t=$(mktemp -d "${TMPDIR:-/tmp}/stack-check.XXXXXX") || exit 1
   trap 'rm -rf "$t"' EXIT; mkdir "$t/old" "$t/new" "$t/none"
@@ -47,6 +67,12 @@ if [ "${1:-}" = --selftest ]; then
   ok 'only an older vercel: no pick, and the message names it' \
      'out=$(with "$t/old"); [ $? = 1 ] && grep -q "found: $t/old/vercel)" <<<"$out"'
   ok 'no vercel at all: no pick' 'out=$(with "$t/none"); [ $? = 1 ] && grep -q "found: none" <<<"$out"'
+  proj() { jq -nc --arg ref "${1:-}" '{link: {org: "o", repo: "r", productionBranch: "main"}}
+    + if $ref == "" then {} else {targets: {production: {meta: {githubCommitRef: $ref}}}} end'; }
+  ok 'production serving a feature branch is crossed, though the setting says main' \
+     'out=$(git_check "$(proj feature/x)" main); grep -q "✗ production serves feature/x, not main" <<<"$out"'
+  ok 'production serving main passes' 'out=$(git_check "$(proj main)" main); grep -q "✓ o/r, production = main" <<<"$out"'
+  ok 'no production deploy yet passes' 'out=$(git_check "$(proj)" main); grep -q "✓ o/r, production = main" <<<"$out"'
   [ $fail = 0 ] && echo "stack-check self-test: 0 failed" || echo "stack-check self-test: failed"
   exit $fail
 fi
@@ -63,23 +89,13 @@ team=$(api "/v2/teams/$scope" | jq -r '.id // empty')
 [ -n "$team" ] || { echo "no Vercel team '$scope' for this login" >&2; exit 2; }
 vercel=$(pick_vercel) || exit 2
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-bad=0
-say() {
-  printf '  %-7s %s %s\n' "$1" "$2" "$3"
-  case "$2" in "✗") bad=1; crossed=$((crossed + 1)) ;; "?") unchecked=$((unchecked + 1)) ;; esac
-  return 0
-}
-skip() { say "$1" "–" "unreleased: $2"; }
 
 for arg in "$@"; do
   project=${arg%:unreleased}; unreleased=; [ "$project" != "$arg" ] && unreleased=1
   crossed=0; unchecked=0
   echo "$project${unreleased:+ (unreleased)}"
   info=$(api "/v9/projects/$project?teamId=$team")
-  repo=$(jq -r '.link.repo // empty' <<<"$info"); branch=$(jq -r '.link.productionBranch // empty' <<<"$info")
-  if [ -z "$repo" ]; then say git ✗ "not linked to a repo: a push deploys nothing, and a plain vercel deploy lands on production"
-  elif [ "$branch" != "$prod" ]; then say git ✗ "production branch is '$branch', not $prod"
-  else say git ✓ "$(jq -r '.link.org // .link.projectNamespace // ""' <<<"$info")/$repo, production = $prod"; fi
+  git_check "$info" "$prod"
 
   guard=$(jq -r '.ssoProtection.deploymentType // "none"' <<<"$info")
   case "$guard" in
