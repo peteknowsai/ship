@@ -12,6 +12,10 @@ case "$common" in /*) ;; *) common="$root/$common" ;; esac
 mkdir -p "$common/info"
 grep -qxF '.ship-*' "$common/info/exclude" 2>/dev/null || echo '.ship-*' >> "$common/info/exclude"
 [ "$2" = exclude ] && { echo "$root: .ship-* excluded"; exit 0; }
+# A marker lives in a ship's worktree, never a main checkout: one fix/anthropic-google-connect
+# wrote there after teardown (2026-11-19) read as a landed ship in every session in main.
+[ "$(git -C "$root" rev-parse --path-format=absolute --git-dir --git-common-dir | uniq | wc -l)" -eq 2 ] ||
+  { echo "stage.sh: $root is the main checkout, not a ship's worktree; once the worktree is gone there is no marker to write" >&2; exit 2; }
 printf '%s' "$2" > "$root/.ship-stage"
 # A session keeps the ship it loaded at startup; a long one can run on rules since fixed.
 here=$(cd "$(dirname "$0")/../../.." && pwd)
