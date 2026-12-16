@@ -1,8 +1,8 @@
-// ship-vms: Pete's graphical menu bar watcher for the Mac VMs (mac-vm.sh).
-// Shows an emerald activity badge whenever an agent is working on pete-mac (agent-chrome tabs or
-// my-mac commands) or a ship holds ship-mac-1. Clicking opens a graphical popover with live screen
-// thumbnails, a safe read-only floating Watch window (~3 fps over SSH, Pin on top), and one-click
-// Take Over into Lume's native 60 fps interactive window.
+// ship-vms: Pete's graphical menu bar watcher for his Mac VMs (mac-vm.sh).
+// Shows a crisp template icon with an emerald corner dot whenever an agent is working on
+// Agent Mac (pete-mac: agent-chrome tabs or my-mac commands) or QA Sandbox (ship-mac-1).
+// Clicking opens a native popover with 16:10 live screen previews, a safe read-only Watch
+// window (with Pin on top), and one-click Take Over into Lume's 60 fps native window.
 //   ship-vms [<mac-vm.sh>]   run it (launchd does, from md.cells.ship-vms.plist)
 //   ship-vms --selftest      verify status parsing, agent tab filtering, and active VM counting
 import AppKit
@@ -83,8 +83,12 @@ func activitySummary(agentTabs: [AgentTab], mineUsedRecently: Bool) -> String {
     let suffix = hosts.extra > 0 ? " +\(hosts.extra)" : ""
     return "\(tabWord) · \(hosts.shown.joined(separator: ", "))\(suffix)"
   }
-  if mineUsedRecently { return "my-mac active" }
-  return "Idle · no active agent tabs"
+  if mineUsedRecently { return "Using Mac apps" }
+  return "No active tabs"
+}
+
+func sandboxDisplayName(for slot: Slot, totalSlots: Int) -> String {
+  totalSlots > 1 ? "QA Sandbox \(slot.n)" : "QA Sandbox"
 }
 
 if CommandLine.arguments.contains("--selftest") {
@@ -122,6 +126,10 @@ if CommandLine.arguments.contains("--selftest") {
   }
   let heldSlot = Slot(n: "1", repo: "cells-app/fix-x", lastUsed: "1 min ago", title: "1  cells-app/fix-x · 1 min ago", held: true)
   let freeSlot = Slot(n: "1", repo: "", lastUsed: nil, title: "1  free", held: false)
+  guard sandboxDisplayName(for: freeSlot, totalSlots: 1) == "QA Sandbox",
+        sandboxDisplayName(for: heldSlot, totalSlots: 2) == "QA Sandbox 1" else {
+    print("FAIL sandboxDisplayName"); exit(1)
+  }
   guard activeVMCount(slots: [freeSlot], mineRunning: true, agentTabs: [], mineUsedRecently: false) == 0,
         activeVMCount(slots: [freeSlot], mineRunning: true, agentTabs: tabs, mineUsedRecently: false) == 1,
         activeVMCount(slots: [freeSlot], mineRunning: true, agentTabs: [], mineUsedRecently: true) == 1,
@@ -303,15 +311,19 @@ final class VMModel: ObservableObject {
     runAction(["mine", "down"], timeout: 240, doing: "Shutting down…")
   }
 
-  func label(for target: String) -> (name: String, subtitle: String, activeText: String, running: Bool) {
+  func label(for target: String) -> (name: String, activeText: String, running: Bool) {
     if target == "mine" {
-      return ("Your Mac", "pete-mac", activitySummary(agentTabs: agentTabs, mineUsedRecently: mineUsedRecently), mineRunning)
+      return ("Agent Mac", activitySummary(agentTabs: agentTabs, mineUsedRecently: mineUsedRecently), mineRunning)
     }
-    if let slot = slots.first(where: { $0.n == target }), slot.held {
-      let sub = slot.repo + (slot.lastUsed.map { " · \($0)" } ?? "")
-      return ("Ship Slot \(slot.n)", "ship-mac-\(slot.n)", sub, true)
+    if let slot = slots.first(where: { $0.n == target }) {
+      let name = sandboxDisplayName(for: slot, totalSlots: slots.count)
+      if slot.held {
+        let sub = slot.repo + (slot.lastUsed.map { " · \($0)" } ?? "")
+        return (name, sub, true)
+      }
+      return (name, "Ready", false)
     }
-    return ("Ship Slot \(target)", "ship-mac-\(target)", "Free", false)
+    return ("QA Sandbox", "Ready", false)
   }
 
   private func runAction(_ args: [String], timeout: Double, doing: String? = nil) {
@@ -334,7 +346,7 @@ final class VMModel: ObservableObject {
   }
 }
 
-// MARK: - Popover UI (A2 / D1)
+// MARK: - Popover UI
 
 struct PopoverView: View {
   @ObservedObject var model: VMModel
@@ -343,13 +355,20 @@ struct PopoverView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack {
-        Text("Mac VMs")
+        Text("Virtual Macs")
           .font(.system(size: 12, weight: .semibold))
           .foregroundStyle(.secondary)
         Spacer()
-        Text("2 max on this Mac")
-          .font(.system(size: 11))
-          .foregroundStyle(.tertiary)
+        Button {
+          model.refresh()
+          model.captureVisibleThumbnails()
+        } label: {
+          Image(systemName: "arrow.clockwise")
+            .font(.system(size: 11, weight: .medium))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help("Refresh VM status and screen previews")
       }
       .padding(.horizontal, 2)
 
@@ -370,131 +389,132 @@ struct PopoverView: View {
           .foregroundStyle(.secondary)
         }
         .padding(8)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
       }
 
-      // Your Mac (pete-mac) card
+      // Agent Mac (pete-mac)
       VStack(alignment: .leading, spacing: 8) {
-        HStack(spacing: 6) {
-          Text("Your Mac")
-            .font(.system(size: 13, weight: .semibold))
-          Text("· pete-mac")
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-          Spacer()
+        if model.mineRunning && model.mineBusy == nil {
+          ScreenPreviewCard(image: model.thumbnails["mine"], onTap: { model.watch("mine") })
+        }
+
+        HStack(alignment: .center, spacing: 8) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Agent Mac")
+              .font(.system(size: 13, weight: .semibold))
+              .help("Persistent VM (pete-mac) running Chrome and Mac apps for your agents")
+            if let busy = model.mineBusy {
+              HStack(spacing: 5) {
+                ProgressView().controlSize(.mini)
+                Text(busy).font(.system(size: 11)).foregroundStyle(.secondary)
+              }
+            } else if model.mineRunning {
+              Text(activitySummary(agentTabs: model.agentTabs, mineUsedRecently: model.mineUsedRecently))
+                .font(.system(size: 11))
+                .foregroundStyle(model.mineActive ? .primary : .secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            } else {
+              Text("Chrome & Mac apps")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            }
+          }
+          Spacer(minLength: 6)
           mineStatusPill
         }
 
-        if let busy = model.mineBusy {
-          HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text(busy).font(.system(size: 12)).foregroundStyle(.secondary)
-          }
-          .padding(.vertical, 6)
-        } else if model.mineRunning {
-          ThumbnailPreview(image: model.thumbnails["mine"], onTap: { model.watch("mine") })
+        if model.mineBusy == nil {
+          if model.mineRunning {
+            HStack(spacing: 6) {
+              Button { model.watch("mine") } label: {
+                Label("Watch", systemImage: "eye")
+                  .frame(maxWidth: .infinity)
+              }
+              .buttonStyle(.borderedProminent)
+              .controlSize(.regular)
 
-          Text(activitySummary(agentTabs: model.agentTabs, mineUsedRecently: model.mineUsedRecently))
-            .font(.system(size: 11))
-            .foregroundStyle(model.mineActive ? .primary : .secondary)
-            .lineLimit(1)
-            .truncationMode(.tail)
+              Button { model.takeOver("mine") } label: {
+                Label("Take Over", systemImage: "cursorarrow.click.2")
+                  .frame(maxWidth: .infinity)
+              }
+              .buttonStyle(.bordered)
+              .controlSize(.regular)
 
-          HStack(spacing: 6) {
-            Button { model.watch("mine") } label: {
-              Label("Watch", systemImage: "eye")
+              Button { model.stopMine() } label: {
+                Image(systemName: "power")
+              }
+              .buttonStyle(.bordered)
+              .controlSize(.regular)
+              .help("Shut down Agent Mac cleanly (do this before restarting your Mac)")
+            }
+          } else {
+            Button { model.startMine() } label: {
+              Text(model.mine == "" ? "Start Agent Mac (first run creates it)" : "Start Agent Mac")
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-
-            Button { model.takeOver("mine") } label: {
-              Label("Take Over", systemImage: "cursorarrow.click.2")
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-
-            Button { model.stopMine() } label: {
-              Image(systemName: "power")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .help("Shut down Your Mac cleanly (recommended before restarting this Mac)")
+            .controlSize(.regular)
           }
-        } else {
-          Button { model.startMine() } label: {
-            Text(model.mine == "" ? "Start Your Mac (first start creates it)" : "Start Your Mac")
-              .frame(maxWidth: .infinity)
-          }
-          .buttonStyle(.borderedProminent)
-          .controlSize(.small)
         }
       }
       .padding(10)
-      .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 9))
-      .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+      .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+      .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
 
-      // Ship slots (D1: collapse to 1 line when free, expand to full card when held)
+      // QA Sandbox (ship-mac-1): quiet single row when ready, full live card when testing
       ForEach(model.slots) { slot in
+        let sandboxName = sandboxDisplayName(for: slot, totalSlots: model.slots.count)
         if slot.held {
           VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-              Text("Ship Slot \(slot.n)")
-                .font(.system(size: 13, weight: .semibold))
-              Text("· ship-mac-\(slot.n)")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-              Spacer()
-              StatusBadge(label: "Ship QA", color: .green)
+            ScreenPreviewCard(image: model.thumbnails[slot.n], onTap: { model.watch(slot.n) })
+
+            HStack(alignment: .center, spacing: 8) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(sandboxName)
+                  .font(.system(size: 13, weight: .semibold))
+                  .help("Clean throwaway macOS clone (ship-mac-\(slot.n))")
+                Text(slot.repo + (slot.lastUsed.map { " · \($0)" } ?? ""))
+                  .font(.system(size: 11))
+                  .foregroundStyle(.secondary)
+                  .lineLimit(1)
+                  .truncationMode(.middle)
+              }
+              Spacer(minLength: 6)
+              StatusBadge(label: "Testing", color: .green)
             }
-
-            ThumbnailPreview(image: model.thumbnails[slot.n], onTap: { model.watch(slot.n) })
-
-            Text(slot.repo + (slot.lastUsed.map { " · \($0)" } ?? ""))
-              .font(.system(size: 11))
-              .foregroundStyle(.secondary)
-              .lineLimit(1)
-              .truncationMode(.middle)
 
             HStack(spacing: 6) {
               Button { model.watch(slot.n) } label: {
                 Label("Watch", systemImage: "eye").frame(maxWidth: .infinity)
               }
               .buttonStyle(.borderedProminent)
-              .controlSize(.small)
+              .controlSize(.regular)
 
               Button { model.takeOver(slot.n) } label: {
                 Label("Take Over", systemImage: "cursorarrow.click.2").frame(maxWidth: .infinity)
               }
               .buttonStyle(.bordered)
-              .controlSize(.small)
+              .controlSize(.regular)
             }
           }
           .padding(10)
-          .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 9))
-          .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+          .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+          .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
         } else {
           HStack {
-            Text("Ship Slot \(slot.n)")
-              .font(.system(size: 12, weight: .medium))
-            Text("· ship-mac-\(slot.n)")
-              .font(.system(size: 11))
-              .foregroundStyle(.secondary)
+            Text(sandboxName)
+              .font(.system(size: 12.5, weight: .medium))
+              .help("Clean throwaway macOS clone for automated QA (ship-mac-\(slot.n))")
             Spacer()
-            Text("Free")
+            Text("Ready")
               .font(.system(size: 11, weight: .medium))
               .foregroundStyle(.secondary)
-              .padding(.horizontal, 7)
-              .padding(.vertical, 2)
-              .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
           }
-          .padding(.horizontal, 10)
+          .padding(.horizontal, 11)
           .padding(.vertical, 8)
-          .overlay(
-            RoundedRectangle(cornerRadius: 8)
-              .strokeBorder(Color.primary.opacity(0.1), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-          )
+          .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 8))
+          .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.07), lineWidth: 1))
         }
       }
 
@@ -504,31 +524,19 @@ struct PopoverView: View {
           .foregroundStyle(.secondary)
       }
 
-      Divider()
-
       HStack {
-        Button {
-          model.refresh()
-          model.captureVisibleThumbnails()
-        } label: {
-          Label("Refresh", systemImage: "arrow.clockwise")
-            .font(.system(size: 11))
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-
         Spacer()
-
         Button("Quit", action: onQuit)
           .buttonStyle(.plain)
           .font(.system(size: 11, weight: .medium))
           .foregroundStyle(.secondary)
           .keyboardShortcut("q", modifiers: .command)
       }
+      .padding(.top, 2)
       .padding(.horizontal, 2)
     }
     .padding(12)
-    .frame(width: 340)
+    .frame(width: 328)
   }
 
   @ViewBuilder
@@ -536,11 +544,11 @@ struct PopoverView: View {
     if let busy = model.mineBusy {
       StatusBadge(label: busy, color: .orange)
     } else if model.mineActive {
-      StatusBadge(label: "Agent working", color: .green)
+      StatusBadge(label: "Working", color: .green)
     } else if model.mineRunning {
-      StatusBadge(label: "Running", color: .secondary)
+      StatusBadge(label: "Idle", color: .secondary)
     } else {
-      StatusBadge(label: "Stopped", color: .secondary)
+      StatusBadge(label: "Off", color: .secondary)
     }
   }
 }
@@ -559,68 +567,66 @@ struct StatusBadge: View {
         .foregroundStyle(color == .secondary ? .secondary : color)
     }
     .padding(.horizontal, 7)
-    .padding(.vertical, 2)
+    .padding(.vertical, 2.5)
     .background((color == .secondary ? Color.primary.opacity(0.06) : color.opacity(0.14)),
                 in: RoundedRectangle(cornerRadius: 5))
   }
 }
 
-struct ThumbnailPreview: View {
+struct ScreenPreviewCard: View {
   let image: NSImage?
   let onTap: () -> Void
   @State private var hovered = false
 
   var body: some View {
     ZStack {
-      RoundedRectangle(cornerRadius: 6)
-        .fill(Color.black.opacity(0.85))
+      Color.black.opacity(0.88)
       if let image {
         Image(nsImage: image)
           .resizable()
-          .aspectRatio(contentMode: .fit)
-          .clipShape(RoundedRectangle(cornerRadius: 6))
+          .aspectRatio(contentMode: .fill)
       } else {
         HStack(spacing: 6) {
           ProgressView().controlSize(.small)
-          Text("Capturing screen…")
+          Text("Loading screen…")
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
         }
       }
       if hovered {
-        RoundedRectangle(cornerRadius: 6)
-          .fill(Color.black.opacity(0.35))
-        Label("Open Watch", systemImage: "eye")
+        Color.black.opacity(0.28)
+        Label("Watch live", systemImage: "eye")
           .font(.system(size: 12, weight: .semibold))
           .foregroundStyle(.white)
           .padding(.horizontal, 10)
           .padding(.vertical, 5)
-          .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 6))
+          .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 7))
       }
     }
-    .frame(height: 170)
-    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+    .aspectRatio(16.0 / 10.0, contentMode: .fit)
+    .clipShape(RoundedRectangle(cornerRadius: 7))
+    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
     .contentShape(Rectangle())
     .onHover { hovered = $0 }
     .onTapGesture(perform: onTap)
   }
 }
 
-// MARK: - Read-Only Watch Window (A3 -> A4 / B1)
+// MARK: - Read-Only Watch Window
 
 @MainActor
 final class WatchState: ObservableObject {
   @Published var image: NSImage?
   @Published var pinned = false
   @Published var showReadOnlyHint = false
-  @Published var fpsText = "connecting…"
+  @Published var reconnecting = false
   private var hintTask: Task<Void, Never>?
 
   func flashHint() {
     showReadOnlyHint = true
     hintTask?.cancel()
     hintTask = Task {
-      try? await Task.sleep(nanoseconds: 2_500_000_000)
+      try? await Task.sleep(nanoseconds: 2_400_000_000)
       if !Task.isCancelled { showReadOnlyHint = false }
     }
   }
@@ -639,16 +645,13 @@ struct WatchView: View {
       HStack(spacing: 10) {
         Text(info.name)
           .font(.system(size: 13, weight: .semibold))
-        StatusBadge(label: "Watching · read-only", color: .green)
+        StatusBadge(label: state.reconnecting ? "Reconnecting…" : "Watching", color: state.reconnecting ? .orange : .green)
         Text(info.activeText)
-          .font(.system(size: 11))
+          .font(.system(size: 11.5))
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .truncationMode(.tail)
         Spacer()
-        Text(state.fpsText)
-          .font(.system(size: 10.5, design: .monospaced))
-          .foregroundStyle(.tertiary)
         Button(action: onTogglePin) {
           Label(state.pinned ? "Pinned" : "Pin on top", systemImage: state.pinned ? "pin.fill" : "pin")
         }
@@ -672,10 +675,10 @@ struct WatchView: View {
         Color.black
         if !info.running {
           VStack(spacing: 8) {
-            Image(systemName: "macwindow")
+            Image(systemName: "desktopcomputer")
               .font(.system(size: 28))
               .foregroundStyle(.secondary)
-            Text("\(info.name) is not running")
+            Text("\(info.name) is off")
               .font(.system(size: 13))
               .foregroundStyle(.secondary)
           }
@@ -694,13 +697,13 @@ struct WatchView: View {
         }
 
         if state.showReadOnlyHint {
-          Text("Read-only view — click Take Over to control this VM")
+          Text("Read-only view — click Take Over to control \(info.name)")
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(Color.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
             .padding(.bottom, 16)
             .transition(.opacity)
         }
@@ -708,7 +711,7 @@ struct WatchView: View {
       .contentShape(Rectangle())
       .onTapGesture { state.flashHint() }
     }
-    .frame(minWidth: 520, minHeight: 400)
+    .frame(minWidth: 560, minHeight: 390)
   }
 }
 
@@ -725,13 +728,13 @@ final class WatchWindowController: NSWindowController, NSWindowDelegate {
     self.model = model
     if let cached = model.thumbnails[target] { state.image = cached }
     let win = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 860, height: 670),
+      contentRect: NSRect(x: 0, y: 0, width: 960, height: 636),
       styleMask: [.titled, .closable, .miniaturizable, .resizable],
       backing: .buffered,
       defer: false
     )
     let info = model.label(for: target)
-    win.title = "\(info.name) (\(info.subtitle)) — Watch"
+    win.title = "\(info.name) — Watch"
     win.center()
     win.isReleasedWhenClosed = false
     super.init(window: win)
@@ -764,17 +767,15 @@ final class WatchWindowController: NSWindowController, NSWindowDelegate {
           try? await Task.sleep(nanoseconds: 1_000_000_000)
           continue
         }
-        let t0 = Date()
         let img = fetchFrame(tgt, timeout: 4)
-        let ms = Int(Date().timeIntervalSince(t0) * 1000)
         await MainActor.run { [weak self] in
           guard let self else { return }
           if let img {
             self.state.image = img
             self.model.thumbnails[tgt] = img
-            self.state.fpsText = "\(ms) ms"
+            self.state.reconnecting = false
           } else {
-            self.state.fpsText = "retrying…"
+            self.state.reconnecting = true
           }
         }
         try? await Task.sleep(nanoseconds: img == nil ? 1_000_000_000 : 80_000_000)
@@ -801,6 +802,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   let popover = NSPopover()
   let model = VMModel()
   var watchWindows: [String: WatchWindowController] = [:]
+  private let activeDot = CALayer()
 
   func applicationDidFinishLaunching(_ note: Notification) {
     popover.behavior = .transient
@@ -811,9 +813,22 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     )
 
     if let btn = item.button {
+      let cfg = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+      let sym = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: "Virtual Macs")?
+        .withSymbolConfiguration(cfg)
+      sym?.isTemplate = true
+      btn.image = sym
+      btn.imagePosition = .imageLeading
       btn.action = #selector(togglePopover)
       btn.target = self
-      btn.imagePosition = .imageLeading
+      btn.wantsLayer = true
+
+      // Clean macOS-native emerald corner indicator overlaid on the template icon (auto-safe in light & dark menu bars).
+      activeDot.backgroundColor = NSColor.systemGreen.cgColor
+      activeDot.cornerRadius = 3
+      activeDot.frame = CGRect(x: 22, y: 13, width: 6, height: 6)
+      activeDot.isHidden = true
+      btn.layer?.addSublayer(activeDot)
     }
 
     model.onBadgeChange = { [weak self] count in self?.updateButton(activeCount: count) }
@@ -839,32 +854,21 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
   private func updateButton(activeCount: Int) {
     guard let btn = item.button else { return }
-    btn.image = NSImage(systemSymbolName: "macwindow", accessibilityDescription: "Mac VMs")
-    if activeCount > 0 {
-      let s = NSMutableAttributedString(string: " ")
-      if let dotImg = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: "Active")?
-          .withSymbolConfiguration(.init(pointSize: 7, weight: .bold)) {
-        let tinted = NSImage(size: dotImg.size, flipped: false) { rect in
-          dotImg.draw(in: rect)
-          NSColor.systemGreen.set()
-          rect.fill(using: .sourceAtop)
-          return true
-        }
-        tinted.isTemplate = false
-        let att = NSTextAttachment()
-        att.image = tinted
-        att.bounds = CGRect(x: 0, y: 1.5, width: 7, height: 7)
-        s.append(NSAttributedString(attachment: att))
-      }
-      s.append(NSAttributedString(
+    activeDot.isHidden = activeCount == 0
+    // Keep the menu bar ultra-clean: icon + green corner dot for 1 active VM; add a crisp "2" only when both VMs are active.
+    if activeCount >= 2 {
+      btn.attributedTitle = NSAttributedString(
         string: " \(activeCount)",
-        attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)]
-      ))
-      btn.attributedTitle = s
+        attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)]
+      )
     } else {
       btn.attributedTitle = NSAttributedString(string: "")
       btn.title = ""
     }
+    btn.layoutSubtreeIfNeeded()
+    let y: CGFloat = btn.isFlipped ? 3.5 : max(3.5, btn.bounds.height - 9)
+    activeDot.frame = CGRect(x: 22, y: y, width: 5.5, height: 5.5)
+    activeDot.cornerRadius = 2.75
   }
 
   @objc func togglePopover() {
