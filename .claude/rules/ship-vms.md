@@ -16,9 +16,10 @@ rather than a lock. The menu bar icon shows an emerald dot and active VM count w
 open tabs on `127.0.0.1:9333/json/list`, ran `mac-vm.sh mine run` recently (`mine.used`), or a ship
 holds `ship-mac-1`. Clicking opens a popover with live JPEG thumbnails (`mac-vm.sh frame`), open
 agent tabs, a safe read-only **Watch** window (with Pin on top; never invokes `lume attach` and
-never forwards clicks), and one-click **Take Over** (`mac-vm.sh view <n>|mine`) into Lume's native
-60 fps interactive window. Closing or quitting Lume's native window only hides it; the VM keeps
-running. The catch: a Taken-Over VM's Lume process then refuses to quit, so it holds up a logout or
+never forwards clicks), and one-click **Take Over** (`mac-vm.sh view mine` opens Apple's built-in
+Screen Sharing at `vnc://lume@<ip>` for smooth resizing, fullscreen, and hardware HEVC without
+blocking Mac restarts; `mac-vm.sh view <n>` opens Lume's native viewer for QA Sandbox). Closing or
+quitting Lume's native window only hides it; the VM keeps running. The catch: a Taken-Over VM's Lume process then refuses to quit, so it holds up a logout or
 restart until its ship returns the slot or Pete shuts his VM down (`lume stop ship-mac-<n>` ends a
 ship's sooner, and its walk with it). Watching via the read-only Watch window avoids that catch. A
 click while a slot is still booting says the VM isn't running yet. Only Pete's click opens one: a
