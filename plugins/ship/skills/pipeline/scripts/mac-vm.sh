@@ -181,17 +181,6 @@ capture() {  # capture <vm> <out.png>: its whole screen, saved on this Mac
 frame_jpg() {  # frame_jpg <vm>: one JPEG screen frame to stdout, for the menu bar watcher (~270 ms)
   sshv "$1" 'f=/tmp/frame-$$.jpg; screencapture -x -t jpg "$f" >/dev/null && cat "$f"; rm -f "$f"'
 }
-view_mine() {  # Apple Screen Sharing for Agent Mac: smooth resize/fullscreen, hardware HEVC, never blocks Mac restarts
-  local ip; ip=$(ipof "$mine" || true)
-  [ -n "$ip" ] || { echo "$mine isn't running. Start it first." >&2; return 1; }
-  if ! nc -z -G 2 "$ip" 5900 2>/dev/null; then
-    sshv "$mine" 'sudo dseditgroup -o edit -a lume -t user com.apple.access_screensharing 2>/dev/null || true
-      sudo launchctl enable system/com.apple.screensharing &&
-      (sudo launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.screensharing.plist 2>/dev/null || true)' >/dev/null 2>&1 || true
-  fi
-  if nc -z -G 2 "$ip" 5900 2>/dev/null; then open "vnc://lume@$ip"
-  else lume attach "$mine" --display native; fi
-}
 
 grant_offline() {  # the base's last step, on its stopped disk, where nothing running can write it back
   local whole rc=0
@@ -316,9 +305,7 @@ for f in "$t"/cmd.*; do [ -f "$f" ] || continue; n=${f##*/cmd.}
   kill -0 "$n" 2>/dev/null && grep -Eq -- "$p" "$f" && echo "$n"; done
 exit 0
 EOF
-  printf '#!/bin/sh\necho "$*" >> %s/open.log\nexit 0\n' "$t" > "$t/bin/open"
-  printf '#!/bin/sh\nexit 0\n' > "$t/bin/nc"
-  chmod +x "$t/bin/lume" "$t/bin/ssh" "$t/bin/pgrep" "$t/bin/open" "$t/bin/nc"
+  chmod +x "$t/bin/lume" "$t/bin/ssh" "$t/bin/pgrep"
   for w in a b c; do git init -q "$t/$w"; done
   me() { (cd "$t/$1" && SHIP_MAC_SLOTS=${ts:-2} SHIP_MAC_DIR=$t/cfg PATH="$t/bin:$PATH" WAIT_LOAD_CORES=${tc:-100000} MAC_VM_LOAD_WAIT_S=${tw:-1200} SHIP_MAC_LUME_DIR=$t/lume MAC_VM_LEASES=$t/leases bash "$self" "${@:2}"); }
   local fail=0 out
@@ -380,7 +367,7 @@ EOF
   me b borrow >/dev/null; me b return 1
   check "no borrow or return touches Pete's VM" "$(grep -c -E '^(delete|stop) pete-mac' "$t/lume.log")" 0
   me c view mine >/dev/null
-  check "view mine opens Apple Screen Sharing" "$(grep -c '^vnc://lume@192\.168\.64\.9$' "$t/open.log")" 1
+  check "view mine opens Pete's VM" "$(grep -c '^attach pete-mac --display native$' "$t/lume.log")" 1
   # Lume answers "stopped" for a VM that is running (cel-380): the process and the lease say so.
   # fake <name> <command line> [stubborn]: a process that stands in for one; stubborn ignores TERM.
   fake() { local p; p=$(if [ -n "${3:-}" ]; then (trap '' TERM; exec sleep 300) >/dev/null 2>&1 & else sleep 300 >/dev/null 2>&1 & fi; echo $!)
@@ -431,8 +418,8 @@ case "${1:-}" in
   shot) name=$(slot "${2:-}"); capture "$name" "${3:?usage: mac-vm.sh shot <n> <out.png>}" ;;
   return) slot "${2:-}" >/dev/null; give_back "$2" ;;
   status) status ;;
-  view) if [ "${2:-}" = mine ]; then not_a_ship; view_mine
-        else valid "${2:-}"; lume attach "$(vm "$2")" --display native; fi ;;
+  view) if [ "${2:-}" = mine ]; then not_a_ship; name=$mine; else valid "${2:-}"; name=$(vm "$2"); fi
+        lume attach "$name" --display native ;;  # no VNC to fall back on; closing or quitting the viewer only hides it
   frame) if [ "${2:-}" = mine ]; then not_a_ship; name=$mine; else valid "${2:-}"; name=$(vm "$2"); fi
          frame_jpg "$name" ;;
   mine) not_a_ship
