@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VM Watch &amp; Take Over — Storyboard r1</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif);
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--foreground, #e5e7eb);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .sb {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .sb-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border, rgba(255,255,255,0.12));
+  }
+  .sb-title {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    margin: 0;
+  }
+  .sb-meta {
+    font-size: 12px;
+    color: var(--muted-foreground, #9ca3af);
+  }
+
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .section-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--foreground, #e5e7eb);
+    margin: 0;
+  }
+  .section-sub {
+    font-size: 12px;
+    color: var(--muted-foreground, #9ca3af);
+  }
+
+  /* Grid of frames */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    align-items: start;
+  }
+  @media (max-width: 600px) {
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+
+  .frame {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .frame-label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted-foreground, #9ca3af);
+  }
+  .code {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--secondary, rgba(255,255,255,0.1));
+    color: var(--foreground, #e5e7eb);
+    font-variant-numeric: tabular-nums;
+  }
+  .code.pick {
+    background: var(--primary, #2563eb);
+    color: var(--primary-foreground, #fff);
+  }
+  .cap {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted-foreground, #9ca3af);
+    line-height: 1.4;
+  }
+
+  /* Native macOS mockup surfaces */
+  .mac-stage {
+    border: 1px solid var(--border, rgba(255,255,255,0.12));
+    border-radius: var(--radius, 10px);
+    background: var(--card, #181a1f);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Simulated macOS menu bar strip */
+  .menubar-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 7px;
+    background: var(--secondary, rgba(255,255,255,0.06));
+    border: 1px solid var(--border, rgba(255,255,255,0.1));
+    font-size: 12px;
+  }
+  .mb-state-label {
+    font-size: 11px;
+    color: var(--muted-foreground, #9ca3af);
+  }
+  .mb-icons {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .mb-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--foreground, #e5e7eb);
+  }
+  .mb-item.active {
+    background: var(--accent-surface, rgba(59,130,246,0.14));
+  }
+  .mb-pill {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: var(--accent-surface, rgba(59,130,246,0.14));
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--foreground, #e5e7eb);
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    flex: none;
+  }
+  .dot-live { background: var(--success, #22c55e); }
+  .dot-warn { background: var(--warning, #f59e0b); }
+  .dot-idle { background: var(--muted-foreground, #6b7280); opacity: 0.55; }
+
+  /* Popover */
+  .popover {
+    border-radius: 11px;
+    border: 1px solid var(--border, rgba(255,255,255,0.14));
+    background: var(--popover, #1e2026);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.28);
+  }
+  .pop-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted-foreground, #9ca3af);
+    padding: 0 2px;
+  }
+
+  .vm-card {
+    border: 1px solid var(--border, rgba(255,255,255,0.1));
+    border-radius: 8px;
+    background: var(--card, #16181d);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .vm-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .vm-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--foreground, #f3f4f6);
+  }
+  .vm-sub {
+    font-size: 11px;
+    color: var(--muted-foreground, #9ca3af);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: 5px;
+    white-space: nowrap;
+  }
+  .badge-live {
+    background: rgba(34,197,94,0.14);
+    color: var(--success, #4ade80);
+  }
+  .badge-warn {
+    background: var(--warning-surface, rgba(245,158,11,0.15));
+    color: var(--warning, #fbbf24);
+  }
+  .badge-muted {
+    background: var(--secondary, rgba(255,255,255,0.08));
+    color: var(--muted-foreground, #9ca3af);
+  }
+
+  /* Mini desktop preview thumbnail */
+  .thumb {
+    position: relative;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border, rgba(255,255,255,0.12));
+    background: linear-gradient(150deg, #1b2a44 0%, #243754 55%, #192336 100%);
+    padding: 7px 8px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mini-win {
+    background: #ffffff;
+    color: #111827;
+    border-radius: 5px;
+    overflow: hidden;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.35);
+  }
+  .mini-chrome-bar {
+    background: #eef0f4;
+    padding: 4px 7px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    color: #4b5563;
+  }
+  .tl { display: inline-flex; gap: 3px; }
+  .tl span { width: 6px; height: 6px; border-radius: 50%; display: block; }
+  .tl .r { background: #ef4444; }
+  .tl .y { background: #f59e0b; }
+  .tl .g { background: #22c55e; }
+  .mini-url {
+    background: #fff;
+    border-radius: 3px;
+    padding: 1px 6px;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 9.5px;
+    color: #374151;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mini-body {
+    padding: 10px 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mini-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: #111827;
+  }
+  .mini-cf-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border: 1px solid #d1d5db;
+    background: #f9fafb;
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 10px;
+    color: #374151;
+  }
+  .mini-check {
+    width: 13px;
+    height: 13px;
+    border: 1.5px solid #9ca3af;
+    border-radius: 2px;
+    display: inline-block;
+    margin-right: 6px;
+    vertical-align: -2px;
+  }
+  .mini-line {
+    height: 6px;
+    border-radius: 3px;
+    background: #e5e7eb;
+  }
+
+  .tab-list {
+    font-size: 11px;
+    color: var(--muted-foreground, #9ca3af);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tab-list code {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.5px;
+    color: var(--foreground, #e5e7eb);
+    background: var(--code-background, rgba(255,255,255,0.07));
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  .actions {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border, rgba(255,255,255,0.14));
+    background: var(--secondary, rgba(255,255,255,0.08));
+    color: var(--foreground, #f3f4f6);
+    flex: 1;
+  }
+  .btn.primary {
+    background: var(--primary, #2563eb);
+    border-color: transparent;
+    color: var(--primary-foreground, #ffffff);
+  }
+  .btn.ghost {
+    flex: none;
+    padding: 5px 8px;
+    background: transparent;
+  }
+
+  /* Collapsed idle slot row */
+  .slot-idle {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px dashed var(--border, rgba(255,255,255,0.12));
+    font-size: 12px;
+    color: var(--muted-foreground, #9ca3af);
+  }
+
+  /* Watch & Takeover windows */
+  .win-frame {
+    border: 1px solid var(--border, rgba(255,255,255,0.16));
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--card, #181a1f);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.28);
+  }
+  .win-frame.takeover {
+    border-color: var(--primary, #3b82f6);
+  }
+  .win-titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--secondary, rgba(255,255,255,0.06));
+    border-bottom: 1px solid var(--border, rgba(255,255,255,0.1));
+    font-size: 11.5px;
+  }
+  .win-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .win-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  .win-btn {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--border, rgba(255,255,255,0.15));
+    background: var(--card, rgba(255,255,255,0.06));
+    color: var(--foreground, #f3f4f6);
+    white-space: nowrap;
+  }
+  .win-btn.primary {
+    background: var(--primary, #2563eb);
+    border-color: transparent;
+    color: var(--primary-foreground, #fff);
+  }
+  .win-canvas {
+    position: relative;
+    padding: 12px;
+    background: linear-gradient(155deg, #1b2a44 0%, #243754 55%, #172133 100%);
+  }
+  .ro-hint {
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 9px;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.78);
+    color: #e2e8f0;
+    font-size: 11px;
+  }
+  .live-bar {
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 9px;
+    border-radius: 6px;
+    background: rgba(37, 99, 235, 0.2);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    color: #dbeafe;
+    font-size: 11px;
+  }
+
+  /* Comparison choice cards */
+  .opt-card {
+    border: 1px solid var(--border, rgba(255,255,255,0.12));
+    border-radius: var(--radius, 10px);
+    background: var(--card, #181a1f);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .opt-card.recommended {
+    border-color: var(--primary, #3b82f6);
+  }
+  .opt-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .opt-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--foreground, #f3f4f6);
+  }
+  .opt-list {
+    margin: 0;
+    padding-left: 16px;
+    font-size: 12px;
+    color: var(--muted-foreground, #9ca3af);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .opt-list strong {
+    color: var(--foreground, #e5e7eb);
+    font-weight: 500;
+  }
+
+  /* Calls footer */
+  .calls {
+    border-top: 1px solid var(--border, rgba(255,255,255,0.12));
+    padding-top: 10px;
+    font-size: 12px;
+    color: var(--muted-foreground, #9ca3af);
+  }
+  .calls summary {
+    cursor: pointer;
+    font-weight: 500;
+    color: var(--foreground, #e5e7eb);
+  }
+  .calls ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+</style>
+</head>
+<body>
+<div class="sb">
+
+  <div class="sb-head">
+    <h1 class="sb-title">Mac VM Watcher &amp; Takeover (ship-vms)</h1>
+    <span class="sb-meta">Storyboard · Round 1 · feature/vm-watch-takeover</span>
+  </div>
+
+  <!-- ROW A: CORE FLOW -->
+  <section class="section">
+    <div class="section-head">
+      <h2 class="section-title">A · Spot → Peek → Watch → Take Over</h2>
+      <span class="section-sub">2 VMs max: pete-mac + ship-mac-1</span>
+    </div>
+
+    <div class="grid-2">
+      <!-- A1: Menu bar states -->
+      <div class="frame">
+        <div class="frame-label"><span class="code">A1</span> Menu bar ambient signal</div>
+        <div class="mac-stage">
+          <div class="menubar-strip">
+            <span class="mb-state-label">Idle (no agents)</span>
+            <div class="mb-icons">
+              <span class="mb-item">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><line x1="1.5" y1="5.5" x2="14.5" y2="5.5"/></svg>
+              </span>
+            </div>
+          </div>
+
+          <div class="menubar-strip">
+            <span class="mb-state-label">Agent active on pete-mac</span>
+            <div class="mb-icons">
+              <span class="mb-item active">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><line x1="1.5" y1="5.5" x2="14.5" y2="5.5"/></svg>
+                <span class="dot dot-live"></span>
+                <span>1</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="menubar-strip">
+            <span class="mb-state-label">Both VMs busy (pete-mac + ship)</span>
+            <div class="mb-icons">
+              <span class="mb-item active">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><line x1="1.5" y1="5.5" x2="14.5" y2="5.5"/></svg>
+                <span class="dot dot-live"></span>
+                <span>2</span>
+              </span>
+            </div>
+          </div>
+        </div>
+        <p class="cap">Today's icon only counts ship slots and stays blank when agents browse in pete-mac. Now it lights up for either VM.</p>
+      </div>
+
+      <!-- A2: Graphical Popover -->
+      <div class="frame">
+        <div class="frame-label"><span class="code">A2</span> Graphical popover (click icon)</div>
+        <div class="popover">
+          <div class="pop-head">
+            <span>Mac VMs</span>
+            <span>2 max on this Mac</span>
+          </div>
+
+          <div class="vm-card">
+            <div class="vm-top">
+              <div>
+                <div class="vm-name">Your Mac <span class="vm-sub">· pete-mac</span></div>
+              </div>
+              <span class="badge badge-live"><span class="dot dot-live"></span>Agent working</span>
+            </div>
+
+            <div class="thumb">
+              <div class="mini-win">
+                <div class="mini-chrome-bar">
+                  <span class="tl"><span class="r"></span><span class="y"></span><span class="g"></span></span>
+                  <span class="mini-url">dash.cloudflare.com/workers/homezero-site</span>
+                </div>
+                <div class="mini-body">
+                  <div class="mini-title">Verify you are human</div>
+                  <div class="mini-cf-box">
+                    <span><span class="mini-check"></span>Cloudflare Turnstile</span>
+                    <span style="font-size:9px;color:#6b7280">Waiting</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="tab-list">
+              <span>4 tabs:</span>
+              <code>dash.cloudflare.com</code>
+              <code>platform.openai.com</code>
+            </div>
+
+            <div class="actions">
+              <span class="btn primary">Watch</span>
+              <span class="btn">Take Over</span>
+              <span class="btn ghost" title="Power">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2v5"/><path d="M4.6 4.1a5.5 5.5 0 1 0 6.8 0"/></svg>
+              </span>
+            </div>
+          </div>
+
+          <div class="slot-idle">
+            <span><strong style="color:var(--foreground,#e5e7eb);font-weight:500">Ship Slot 1</strong> · ship-mac-1</span>
+            <span class="badge badge-muted">Free</span>
+          </div>
+        </div>
+        <p class="cap">Live ~2 s screen thumbnail + open agent tabs right in the popover. Idle Ship Slot collapses to one clean row.</p>
+      </div>
+
+      <!-- A3: Watch Window (read-only) -->
+      <div class="frame">
+        <div class="frame-label"><span class="code">A3</span> Watch window (read-only live view)</div>
+        <div class="win-frame">
+          <div class="win-titlebar">
+            <div class="win-left">
+              <span class="tl"><span class="r"></span><span class="y"></span><span class="g"></span></span>
+              <strong style="font-weight:600">Your Mac</strong>
+              <span class="badge badge-live" style="padding:1px 6px"><span class="dot dot-live"></span>Watching</span>
+            </div>
+            <div class="win-right">
+              <span class="win-btn">Pin on top</span>
+              <span class="win-btn primary">Take Over</span>
+            </div>
+          </div>
+          <div class="win-canvas">
+            <div class="mini-win">
+              <div class="mini-chrome-bar">
+                <span class="tl"><span class="r"></span><span class="y"></span><span class="g"></span></span>
+                <span class="mini-url">dash.cloudflare.com/login · 4 agent tabs</span>
+              </div>
+              <div class="mini-body">
+                <div class="mini-title">Cloudflare Dashboard</div>
+                <div class="mini-cf-box">
+                  <span><span class="mini-check"></span>Verify you are human</span>
+                  <span style="font-size:9px;color:#b45309">Agent paused</span>
+                </div>
+                <div class="mini-line" style="width:72%"></div>
+              </div>
+            </div>
+            <div class="ro-hint">
+              <span>Read-only (~3 fps) · clicks won't interrupt agents</span>
+              <span style="opacity:0.75">SSH stream</span>
+            </div>
+          </div>
+        </div>
+        <p class="cap">Resizable floating stage window. Watch agents work safely while you code; never holds up macOS restarts.</p>
+      </div>
+
+      <!-- A4: Take Over (interactive) -->
+      <div class="frame">
+        <div class="frame-label"><span class="code">A4</span> Take Over (full interactive VM)</div>
+        <div class="win-frame takeover">
+          <div class="win-titlebar">
+            <div class="win-left">
+              <span class="tl"><span class="r"></span><span class="y"></span><span class="g"></span></span>
+              <strong style="font-weight:600">pete-mac · Lume Native</strong>
+              <span class="badge badge-warn" style="padding:1px 6px">Interactive</span>
+            </div>
+            <div class="win-right">
+              <span class="win-btn">Back to Watch</span>
+            </div>
+          </div>
+          <div class="win-canvas">
+            <div class="mini-win">
+              <div class="mini-chrome-bar">
+                <span class="tl"><span class="r"></span><span class="y"></span><span class="g"></span></span>
+                <span class="mini-url">dash.cloudflare.com/workers/homezero-site</span>
+              </div>
+              <div class="mini-body">
+                <div class="mini-title">Cloudflare Dashboard — Logged in</div>
+                <div class="mini-line" style="width:88%;background:#bbf7d0"></div>
+                <div class="mini-line" style="width:64%"></div>
+              </div>
+            </div>
+            <div class="live-bar">
+              <span>60 fps Apple Virtualization · keyboard, mouse &amp; clipboard active</span>
+              <span>Close to detach</span>
+            </div>
+          </div>
+        </div>
+        <p class="cap">One click from Watch or Popover opens Lume's native 60 fps window. Close it when done; VM keeps running headless.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ROW B: DESIGN CHOICES -->
+  <section class="section">
+    <div class="section-head">
+      <h2 class="section-title">Open decisions (pick inline below)</h2>
+      <span class="section-sub">3 quick calls that shape what we build</span>
+    </div>
+
+    <div class="grid-2">
+      <div class="opt-card">
+        <div class="opt-head">
+          <span class="opt-title"><span class="code pick">Q1</span> Watch → Take Over</span>
+        </div>
+        <ul class="opt-list">
+          <li><strong>B1 (Recommended):</strong> Dedicated read-only Watch window (~3–4 fps via SSH, resizable, Pin on top) + one-click <strong>Take Over</strong> into Lume's 60 fps native window. Safe around active agents and never blocks Mac restarts when only watching.</li>
+          <li><strong>B2 (Simpler):</strong> Live thumbnails in the popover only; clicking opens Lume's interactive native window right away (no separate Watch window).</li>
+        </ul>
+      </div>
+
+      <div class="opt-card">
+        <div class="opt-head">
+          <span class="opt-title"><span class="code pick">Q2</span> Menu bar indicator</span>
+        </div>
+        <ul class="opt-list">
+          <li><strong>C1 (Recommended):</strong> Quiet monochrome icon when idle; emerald dot + active VM count (<code>1</code> / <code>2</code>) when agents are active on <code>pete-mac</code> or <code>ship-mac-1</code>.</li>
+          <li><strong>C2 (Verbose):</strong> Live short text in the menu bar (e.g. <code>pete-mac · cloudflare.com</code>) — readable without clicking, uses more bar width.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="opt-card">
+      <div class="opt-head">
+        <span class="opt-title"><span class="code pick">Q3</span> How the 2 Mac VMs show in the popover</span>
+      </div>
+      <ul class="opt-list">
+        <li><strong>D1 (Recommended):</strong> Keep Apple's 1+1 split (<strong>Your Mac</strong> persistent + <strong>Ship Slot 1</strong> clean QA clone). When Ship Slot 1 is free, collapse it to a 1-line row so Your Mac gets the room; when a ship borrows it, both VMs show live thumbnails side by side.</li>
+        <li><strong>D2 (Always expanded):</strong> Show both VM cards at full size all the time, plus a manual Start button for Slot 1 if you ever want a clean second desktop by hand.</li>
+      </ul>
+    </div>
+  </section>
+
+  <details class="calls">
+    <summary>Calls already made (overrule any by code)</summary>
+    <ul>
+      <li><strong>C1 · Activity detection:</strong> Read <code>pete-mac</code> browser tabs directly from <code>http://127.0.0.1:9333/json/list</code> (~5 ms, zero SSH cost) plus a timestamp written by <code>mac-vm.sh mine run</code> for <code>my-mac</code> app commands; read <code>ship-mac-1</code> from its existing slot lease timestamp.</li>
+      <li><strong>C2 · Zero idle overhead:</strong> Screen thumbnails only capture while the popover or Watch window is open (measured 267 ms per JPEG via <code>screencapture -x -t jpg</code> over the existing SSH socket); closed = zero VM capture load.</li>
+      <li><strong>C3 · Stay native Swift:</strong> Evolve existing <code>menubar/ship-vms.swift</code> into an AppKit/SwiftUI menu bar app (compiled with <code>swiftc</code> via <code>menubar/install.sh</code>) — no Electron app, no extra daemon, no VNC port opened.</li>
+    </ul>
+  </details>
+
+</div>
+</body>
+</html>

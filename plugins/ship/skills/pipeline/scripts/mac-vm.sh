@@ -13,6 +13,7 @@
 #   mac-vm.sh return <n>           stop and delete the clone, free the slot
 #   mac-vm.sh status               each slot's holder and when it last used it
 #   mac-vm.sh view <n>|mine        that VM's screen in a window on this Mac: Pete's menu bar click, never a ship
+#   mac-vm.sh frame <n>|mine       one JPEG screen frame to stdout: Pete's menu bar live preview and Watch window
 #   mac-vm.sh mine up|down         start Pete's VM (the first start clones the base), or shut it down cleanly
 #   mac-vm.sh mine run <cmd>       a shell command in Pete's VM; mine shot <out.png> its whole screen
 #   mac-vm.sh base                 rebuild the base from Apple's newest macOS (~30 min, a 20 GB download)
@@ -176,6 +177,9 @@ mine_up() {  # the first start clones the base; every later one boots the same k
 capture() {  # capture <vm> <out.png>: its whole screen, saved on this Mac
   sshv "$1" 'f=/tmp/shot-$$.png; agent-desktop screenshot --screen 0 "$f" >/dev/null && cat "$f"; rm -f "$f"' > "$2" || true
   [ -s "$2" ] || { rm -f "$2"; echo "no screenshot" >&2; exit 1; }
+}
+frame_jpg() {  # frame_jpg <vm>: one JPEG screen frame to stdout, for the menu bar watcher (~270 ms)
+  sshv "$1" 'f=/tmp/frame-$$.jpg; screencapture -x -t jpg "$f" >/dev/null && cat "$f"; rm -f "$f"'
 }
 
 grant_offline() {  # the base's last step, on its stopped disk, where nothing running can write it back
@@ -347,11 +351,17 @@ EOF
   check "a ship's worktree can't start Pete's VM" "$out" 2
   me b view mine >/dev/null 2>&1 && out=0 || out=$?
   check "or open it" "$out" 2
+  me b frame mine >/dev/null 2>&1 && out=0 || out=$?
+  check "or stream its screen" "$out" 2
   rm "$t/b/.ship-stage"
   me c mine up >/dev/null; me c mine down; me c mine up >/dev/null
   check "Pete's VM is cloned from the base once, then kept" "$(grep -c '^clone ship-mac-base pete-mac$' "$t/lume.log")" 1
   check "and boots again on the same disk" "$(grep -c '^run pete-mac ' "$t/lume.log")" 2
   check "status shows it running" "$(me c status | tail -1)" "mine: running"
+  me c mine run true >/dev/null
+  check "mine run stamps activity for the menu bar" "$([ -s "$t/cfg/mine.used" ] && echo yes || echo no)" yes
+  me c frame mine >/dev/null
+  check "frame mine captures a JPEG over ssh" "$(grep -c 'screencapture -x -t jpg' "$t/ssh.log")" 1
   me c base >/dev/null 2>&1 && out=0 || out=$?
   check "the base won't build beside Pete's running VM" "$out" 3
   me b borrow >/dev/null; me b return 1
@@ -410,11 +420,13 @@ case "${1:-}" in
   status) status ;;
   view) if [ "${2:-}" = mine ]; then not_a_ship; name=$mine; else valid "${2:-}"; name=$(vm "$2"); fi
         lume attach "$name" --display native ;;  # no VNC to fall back on; closing or quitting the viewer only hides it
+  frame) if [ "${2:-}" = mine ]; then not_a_ship; name=$mine; else valid "${2:-}"; name=$(vm "$2"); fi
+         frame_jpg "$name" ;;
   mine) not_a_ship
         case "${2:-}" in
           up) mine_up || { echo "$mine did not come up" >&2; exit 1; } ;;
           down) [ "$(info "$mine" status)" != running ] || halt "$mine" || { echo "$mine did not shut down in 2 min" >&2; exit 1; } ;;
-          run) shift 2; sshv "$mine" "$@" ;;
+          run) shift 2; [ -z "$(ipof "$mine" || true)" ] || { mkdir -p "$dir"; date +%s > "$dir/mine.used"; }; sshv "$mine" "$@" ;;
           shot) capture "$mine" "${3:?usage: mac-vm.sh mine shot <out.png>}" ;;
           *) echo "usage: mac-vm.sh mine up|down|run <cmd>|shot <out.png>" >&2; exit 2 ;;
         esac ;;
