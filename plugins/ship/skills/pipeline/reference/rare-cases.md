@@ -39,6 +39,13 @@ replace parts of it.
   `result:` line.
 - **No GitHub remote** → `wt merge` (squashes, ff's main, removes the worktree) is the
   fallback.
+- **A repo with a `go` / PR Collector workflow** (e.g. a `ready-to-ship` label watched by a
+  PR Collector): when Pete says "good, go" at `gate:test`, do not merge directly. Finish LAND
+  step 1's worktree checks, commit the review card and push, mark the Draft PR ready
+  (`gh pr ready <#> -R <o/r>`), and hand it off the way the repo's `go` workflow defines
+  (such as applying the `ready-to-ship` label). Leave the merge to the Collector, follow any
+  worktree teardown the repo specifies, and end with `result:` naming the PR URL and that it
+  is handed off to the Collector.
 - **A repo whose own land script merges the PR itself** (cells-app's `scripts/land-pr.sh`,
   which merges main into the pushed PR head, collapses it to one commit from the PR title
   and the branch's commit messages, gates that tree by the paths the PR changes,
@@ -113,8 +120,8 @@ replace parts of it.
   which opens with who claims the merge, the stop unanswered here, LAND's checks and deploy
   watch unrun, and the card not in main. No match keeps the worktree: `gate:input`, naming
   what differs. Merged at any other stop: `gate:input`, saying what was unfinished.
-- **`land: auto`** lands as `pr` does, on the QA run's `works`: a one-way door or a try-it
-  change doesn't wait, a money path still waits for "merge main" (contract.md).
+- **`land: auto`** lands as `pr` does, directly on the QA run's `works` without stopping at
+  `gate:test`; a money path still waits for Pete's word (contract.md).
 - **`land: direct`** replaces LAND's checks and merge: from the worktree, `git fetch origin
   && git rebase origin/main`, re-gate and smoke as LAND step 1 says, `git push origin
   HEAD:main`, confirm main moved, then teardown and `git push origin --delete <branch>`.

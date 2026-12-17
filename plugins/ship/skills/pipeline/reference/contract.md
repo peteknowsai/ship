@@ -223,16 +223,19 @@ nothing, and ship claims no deploy.
 
 How a branch reaches main.
 
-- `pr` (the default) squash-merges the tracker PR.
+- `pr` (the default) stops at `gate:test` with the Draft PR ready for Pete to try out, then
+  squash-merges on "merge main" — or, where the repo defines a `go` / PR Collector workflow
+  (e.g. a `ready-to-ship` label), hands the PR off to the Collector on "good, go" instead of
+  merging directly.
 - `direct` pushes `HEAD:main` after a rebase and opens no PR.
 - `auto`, for a repo whose main deploys nothing, lands on the QA run's `works` without
-  waiting for Pete's "merge main" on a one-way door or a try-it change. A money path still
-  waits for it, on every repo.
+  stopping at `gate:test`. A money path still waits for Pete's word, on every repo.
 - Any other value is a command ship runs from the worktree in place of the merge (a mirror
   remote, a local-only main, a promote hook that builds on push); the command is the
   repo's, and ship never invents one.
 
-Every value other than `pr`: `reference/rare-cases.md`, Landing variants.
+The PR Collector handoff and every value other than `pr`: `reference/rare-cases.md`, Landing
+variants.
 
 ## `release:`
 

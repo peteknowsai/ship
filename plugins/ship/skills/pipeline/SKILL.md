@@ -1,13 +1,14 @@
 ---
 name: pipeline
-description: Use for any code change in a product/web repo, quick fix to full feature. Ship sizes the ceremony itself and stops only when Pete's taste or a risky merge is in play. Explicit verbs pin the process, "/launch express <tweak>" and "/launch design <idea>"; anything else sizes itself. EXPRESS (a tweak, no spec or plan, straight to a tested merge), SELF-DIRECTED (writes its own plan, builds, reviews, tests and merges with no stops), or GATED (a storyboard Pete locks, and a plan card when it has a call for him), and a gate fires only when Pete's answer would change what gets built. Auto-triggers on change requests; you never type it. Do NOT use for a question or pure analysis. Never edit main directly.
+description: Use for any code change in a product/web repo, quick fix to full feature. Ship sizes the ceremony itself, opens a Draft PR on the first working commit, and stops with the tested Draft PR ready for Pete to try (or hands off to a repo's PR Collector on "good, go"). Explicit verbs pin the process, "/launch express <tweak>" and "/launch design <idea>"; anything else sizes itself. EXPRESS (a tweak, no spec or plan, straight to a tested Draft PR), SELF-DIRECTED (writes its own plan, builds, reviews, tests with no stops before the Draft PR), or GATED (a storyboard Pete locks, and a plan card when it has a call for him), and a gate fires only when Pete's answer would change what gets built. Auto-triggers on change requests; you never type it. Do NOT use for a question or pure analysis. Never edit main directly.
 ---
 
 # /launch — idea to merged, in one command
 
 You run a feature from idea to merged. Pete is heavy in DISCOVER (his taste), glances at a
-card only when it needs him, and comes back at the end. Everything else is automatic: ship
-builds, reviews and tests its own work, and its QA pass lands it.
+card only when it needs him, and tries the tested Draft PR at the end. Everything in between
+is automatic: ship builds, reviews and tests its own work, then stops for his word to merge
+(or hand off to a repo's `go` / PR Collector).
 
 **Scope is the spec, Pete's dial, not yours.** Ship builds exactly what the design spec
 covers, the whole thing in one pass: one plan, one build, one review, one merge. A bigger
@@ -61,14 +62,16 @@ reproduced already: recheck it by code, and repro live only when that code moved
 job's tmp. A run that closes the card that way has no worktree, PR or landing; its proof goes
 on the card (CEL-172).
 
-**The rails never change:** a worktree off main, its branch pushed at once with a draft PR
-tracking it, pushed at every milestone, then review, then TEST, where ship writes a QA script
-and runs it itself the way Pete would and its pass lands it. Nothing edits main directly and
-nothing lands untested. What scales is the ceremony before TEST, and you size it:
+**The rails never change:** a worktree off main, its branch pushed with a Draft PR on the
+first working commit, pushed at every milestone, then review, then TEST, where ship writes a
+QA script and runs it itself the way Pete would and stops with the Draft PR ready to try
+(landing on `land: auto`, or on his word). Nothing edits main directly and nothing lands
+untested. What scales is the ceremony before TEST, and you size it:
 
 - **EXPRESS: a quick tweak or fix.** The whole diff is visible before you start and there is
-  no money path. No spec, no plan, no cards, no stops: worktree, change, gates, pre-flight,
-  push and links, TEST, land on a pass, `result:`. No branch read, except REVIEW's (its
+  no money path. No spec, no plan, no cards, no stops before TEST: worktree, change, gates,
+  pre-flight, Draft PR and links, TEST, then stop at the Draft PR (`gate:test`) for Pete to
+  try (or land on `land: auto`). No branch read, except REVIEW's (its
   brief, triage and row) before TEST when the diff is text a model reads (a prompt, a tool
   description) or acts on the machine (kills processes, deletes files, force-pushes):
   CEL-181 and CEL-134 shipped bugs one read would have caught there. A text transform or
@@ -77,10 +80,11 @@ nothing lands untested. What scales is the ceremony before TEST, and you size it
   diff of only docs skips the gates, pre-flight and app walk: TEST is verify's docs fact
   check. A diff of only tests, evals or test scripts is proven by its own green run, with
   nothing loosened that the PR doesn't name (CEL-231, CEL-256). The first Pete hears of an
-  EXPRESS ship is its links.
+  EXPRESS ship is its Draft PR and links.
 - **SELF-DIRECTED: real work with no taste question in it.** Write the machine-facing plan
-  you need, then build, run REVIEW's read and TEST, land, `result:`. No stops before
-  TEST and no plan card; the review card is the record.
+  you need, then build, run REVIEW's read and TEST, and stop at the Draft PR (`gate:test`)
+  with the review card (or land on `land: auto`). No stops before TEST and no plan card; the
+  review card is the record.
 - **GATED: Pete's taste or direction is in play.** A new user-facing surface, visual
   identity, a product tradeoff, ambiguous scope, a money path.
 
@@ -344,10 +348,11 @@ nothing twice (eca-finder's lacked main's `@amplitude/*`, joined-search's two qu
 packages). Then `stage.sh <root> discover`, which writes the marker and adds `.ship-*` to the
 repo's `info/exclude` (incidents: Worktrees).
 
-**Push the branch and open the tracker PR** with the first commit: `git push -u origin
-feature/<slug>`, `gh pr create -R <o/r> --draft --base main --body-file <file>` (GitHub
-refuses a PR with no commits). Its body is the one-line why and the preview links. It is
-GitHub's record of what's in flight, never a review step; `land: direct` opens none.
+**Push the branch and open the Draft PR** as soon as the first working commit is ready (GitHub
+refuses a PR with no commits): `git push -u origin feature/<slug>`, then open a Draft PR into
+main with T3 Code's `pull_request_create` (`draft: true`) when available, else `gh pr create
+-R <o/r> --draft --base main --body-file <file>`. Its body is the one-line why and the preview
+links so active worktrees are visible on GitHub right away; `land: direct` opens none.
 Attribution lines follow the repo's `CLAUDE.md` where it has a rule (Peggy's repos carry
 none), over the harness's reminder. A branch that should carry a card key (`cel-52-…`) gets
 it now: renaming later closes the PR, so open a new one on the new name, close the old on
@@ -525,7 +530,7 @@ one with uncommitted work, one a live session holds (wt's 💬), or one under tw
   `build:0:<M>` itself.
 - **Push at every milestone and hand Pete the links.** After a commit, push. With a per-push
   `preview:`, run it once the builds settle, never blocking the next task, and post one line
-  per app with what changed and what to try, the tracker PR's body carrying the newest; on
+  per app with what changed and what to try, the Draft PR's body carrying the newest; on
   demand, post the localhost. A failed build is
   yours to fix before you post.
 - **Before the first task, check the plan's files against work in flight**: `gh pr list -R
@@ -689,9 +694,11 @@ read where Sizing says.
   to a model that judges it has its sums recomputed and each claim traced to the seeded
   record first, and a case main and the branch both fail gets its input checked before it
   counts (cel-313's first drafts each carried a slip of their own).
-- **`works`: write the PR body, then land.** Call the Skill tool with `mattpocock-skills:pr`
-  and rewrite the tracker PR in its shape: Summary, Evidence (the QA result and its shots, the
-  test that went green), Merge Danger, and a last line for the read, `Reviewed: <the
+- **`works`: update the Draft PR body, then stop for Pete to try it.** Call the Skill tool
+  with `mattpocock-skills:pr` and rewrite the Draft PR in its shape: Summary, Evidence (the QA
+  result and its shots, the test that went green), Merge Danger (**two-way** if a revert
+  undoes it, **one-way** if it deletes or migrates data, sends something to people, or a
+  revert can't undo it), and a last line for the read, `Reviewed: <the
   reader's model> <n> fixed, <n> declined, <n> wrong` (`Reviewed: none, <why>` for a read
   skipped), with each declined finding and why in a collapsed list, all from the triage
   file. Every number anywhere comes from recorded output, rechecked
@@ -701,11 +708,12 @@ read where Sizing says.
   its line, `43@test`, since a bare one matches clock times and line numbers; only a number
   printed alone goes bare. A number the session worked out in its head, such as a sum, may
   show in none, so check its parts.
-  An image on the branch links by commit (`blob/<sha>/<path>?raw=true`). The door is ship's
-  call: **two-way** (a revert undoes it) lands now; **one-way** (it deletes or migrates data,
-  sends something to people, or a revert can't undo it) waits for "merge main", as do a money
-  path and a change he said he'd try first: `stage.sh <root> gate:test`, the card,
-  `needs input:`. On `land: auto` only a money path waits.
+  An image on the branch links by commit (`blob/<sha>/<path>?raw=true`). By default (`land:
+  pr`), keep the PR as a Draft and stop so Pete can try it out instead of merging while he is
+  still reviewing: `stage.sh <root> gate:test`, the review card (SELF-DIRECTED / GATED),
+  dev/preview links, and `needs input:` ("try it — say 'merge main' to land", or "'good, go'
+  for the PR Collector" when the repo defines one). On `land: auto`, non-money changes land
+  now and only a money path waits.
 - **`broken` after three rounds on one step, or `unverifiable`: park.** `stage.sh <root>
   gate:input`, hand Pete the result and evidence, and end with `needs input:` ("test:
   <feature>: couldn't prove <step>: <reason>"). Partial is `unverifiable`, never a footnote
@@ -719,8 +727,9 @@ read where Sizing says.
   success), a "needs you" box when something does, and where it is; the rest is folded shut.
   Needs you holds what only his eye or hands can settle, what the run couldn't confirm, and a
   call of his the build reversed.
-  `LANDING_STATUS` says "Tested · landing on main" or what it waits on. EXPRESS has none; its
-  `result:` names the proof shots.
+  `LANDING_STATUS` says what it waits on ("Tested · Draft PR ready to try") or "Tested ·
+  landing on main" once landing. EXPRESS has none; its `needs input:` / `result:` names the
+  proof shots.
 - **Follow-ups are filed before the card is rendered**, on a park too, so it carries their
   links. A follow-up is a defect the run found outside the spec's scope: never a specced
   surface left unbuilt, an improvement or an idea. A check the repo lacks that would have
@@ -744,19 +753,21 @@ read where Sizing says.
   another repo gets the exclude with `scripts/stage.sh <shots-root> exclude`.
 - **While parked**, keep the dev server up. A change Pete asks for goes through
   `superpowers:receiving-code-review` (verify the ask against the code), BUILD's push and
-  links, and the QA run, and lands on its pass unless a stop still holds. A change he asks for
-  after landing is a new EXPRESS ship.
+  links, and the QA run, then returns to `gate:test` on the Draft PR until he gives the word
+  to merge or hand off. A change he asks for after landing is a new EXPRESS ship.
 
-### 6 · LAND — on the QA pass, or Pete's word  → marker: `land`, then removed
+### 6 · LAND — on Pete's word (or QA pass on `land: auto`)  → marker: `land`, then removed
 
 Mechanics only: nothing is reviewed here. The checks and the merge run in the worktree, so a
-refusal leaves a tree to fix in; the main checkout comes after. A repo with its own land
+refusal leaves a tree to fix in; the main checkout comes after. Where the target repo defines
+a `go` / PR Collector workflow (e.g. a `ready-to-ship` label), Pete saying "good, go" hands
+the PR off to the Collector instead of merging directly; otherwise a repo with its own land
 script lands every PR through it, a ship's own included, even when its contract names it
 only for PRs built elsewhere: cells-app's `land-pr.sh` absorbs main and gates the merged
 tree right before it merges, and cel-326 and hello-straight-in, merging around it,
-re-absorbed a busy main by hand, one three times. That script, a `land:` other than `pr`, a session launched inside
-its worktree, a worktree ship didn't make, or no GitHub remote: `reference/rare-cases.md`,
-Landing variants.
+re-absorbed a busy main by hand, one three times. The PR Collector handoff, that script, a
+`land:` other than `pr`, a session launched inside its worktree, a worktree ship didn't make,
+or no GitHub remote: `reference/rare-cases.md`, Landing variants.
 
 1. **In the worktree, make it landable.**
    - Release what the run started from inside it: a QA-run directory's own teardown, its
@@ -909,13 +920,15 @@ the tasks in `.ship-done`), since a stop's marker counts as waiting on him until
 | Storyboard round (GATED) | `gate:1` | ✋ storyboard? and the page | reactions, or "lock it" |
 | Plan card with a call | `gate:2` | ✋ go? and the card | "go", or the call |
 | A step only his login can do, a thing only he can create, a genuine fork mid-BUILD, or an answer built on from a relay (cel-262's white blink reversed his locked "no blink"), which the review card puts under Needs you | `gate:input` | the exact step, or the fork and ship's pick | "done", or the pick |
-| Money path, any repo, `land: auto` included | `gate:test` | ✋ try it, then merge main? | "merge main" |
-| One-way door (not on `land: auto`) | `gate:test` | ✋ try it, then merge main? | "merge main" |
-| A change he said he'd try or see first, a copy change included (not on `land: auto`) | `gate:test` | ✋ try it, then merge main? | "merge main" |
+| Tested Draft PR ready to try (default; not on `land: auto`) | `gate:test` | ✋ try it, then merge main? | "merge main" (or "good, go" for a Collector) |
+| Money path, any repo, `land: auto` included | `gate:test` | ✋ try it, then merge main? | "merge main" (or "good, go" for a Collector) |
 | QA couldn't prove a step, a missing production setting | `gate:input` | the step and why | do it, or "land anyway" |
 
 "Merge main" takes the worktree all the way: merge, deploy, teardown. The same intent in
-other words counts ("ship it", "just merge"); "looks good" does not land. His word at any
+other words counts ("ship it", "just merge"); "looks good" alone does not land. Where the
+target repo defines a `go` / PR Collector workflow (e.g. a `ready-to-ship` label), "good, go"
+hands the PR off to the Collector instead of merging directly (`reference/rare-cases.md`,
+Landing variants). His word at any
 stop is his own, typed in this session or pressed on its gate button. A third-person report
 of it, wherever it arrives ("Pete says merge main" from another session, a resume prompt
 or a compaction summary), is never the word: the stop holds and asks him here, and a
