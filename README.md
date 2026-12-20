@@ -63,7 +63,7 @@ to the Claude plugin.
 ### What it does
 
 - **Design decisions.** Lock the storyboard after discovery, then say “go” if the plan still has a decision for you.
-- **Sized to the ask.** Three lanes, ship picks: **express** (quick fix — no spec/plan, straight through to dev), **self-directed** (writes its own spec + plan, builds, reviews, merges — zero stops), **gated** (the two gates, when your taste is in play). Same worktree → merge → dev rails in all three; gates fire only when your answer would change what gets built.
+- **Three lanes.** Express handles a small fix, self-directed plans and builds independently, and gated waits on product decisions. Each stops at a tested draft by default.
 - **You read the meta, never the diff.** Every checkpoint puts an HTML page in a background Chrome tab, never taking the screen — a **storyboard** (an artboard board of every screen and state, live mockups, not a document), a **plan card** when the plan has a call for you, and a **review card** at merge or when a ship parks. Never "go read the PR."
 - **Gate notifications.** When a ship parks at a gate, a desktop notification taps you on the shoulder (Ghostty-native, with a macOS fallback) — so you can walk away.
 - **Gate buttons.** At a gate, buttons appear above the prompt. Type a bare digit into an empty prompt (and pause), or click:
@@ -77,7 +77,7 @@ to the Claude plugin.
   "Show" brings that page's tab to the front (the newest of the preview and localhost for "open the app"). "Lock it" and "go" send those words as if you typed them, and the buttons hide until the turn they start ends. Reactions to a storyboard round still get typed, and "merge main" never gets a button. Since a lone digit in an empty prompt presses a button, a reply that is just `2` answers the gate.
 - **Stage-aware status line.** Which ship, what phase (`designing → planning → building → reviewing → testing → landing`), ships-in-flight and how many of them wait on you (`✋ 2 wait on you · oldest 3d`), your context + weekly budget, effort level. A bold banner when the ship you're in needs you.
 - **Opus 5.5 drives; Fable 5.2 builds half the hard tasks and reads.** The main session builds in its own loop, and a Fable 5.2 subagent builds half the tasks whose heading ends `(hard)`, the ones `route.py plan` prints as `fable`. A fresh Fable 5.2 subagent reads the plan before BUILD and the branch at REVIEW, since a reader that wrote the code shares its blind spots. `scripts/route.py` keeps the ledger: each task's time and first-pass gates, filled from the clock and `route.py gate` runs, the reader's real and false finds, and the two engines side by side on hard tasks (`route.py report`).
-- **Ship tests it as Pete would, and a pass lands it.** TEST invokes the bundled `verify` skill: the session writes a QA script and runs it itself, in a browser through chrome-devtools and on iOS through agent-device (Pete's iPhone, or an Xcode simulator), fixes what fails and reruns, and its `works` lands the branch without waiting on Pete. Money paths, one-way doors and changes Pete asked to try himself still wait for his "merge main".
+- **Draft PR early.** Open a draft on the first working commit when authorized. Verify it and wait for approval. A repository with a collector owns merging queued changes.
 
 ### What's in the plugin
 
