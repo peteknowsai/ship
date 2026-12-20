@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ship"
+  short_description: "Build, verify, and land a product change"
+  default_prompt: "Use $ship to take this change through implementation, review, and verification."

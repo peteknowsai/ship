@@ -32,11 +32,9 @@ replace parts of it.
   written, then `git push origin --delete <branch>` from the worktree, skip the main
   checkout's steps and the marker's removal except `deploy:`, which runs from a throwaway
   worktree pinned to `origin/main` (`git worktree add --detach <job tmp>/deploy origin/main`
-  after a fetch, removed after), and finish with `stage.sh <root> landed`. The
-  SessionEnd hook removes a landed worktree when the session closes, and `wt-sweep` (every
-  10 minutes) catches any the hook missed. Never `wt remove` the folder the session is
-  standing in. Main's pull waits for the next session in the main checkout; say so in the
-  `result:` line.
+  after a fetch, removed after), and finish with `stage.sh <root> landed`. Leave the
+  session's own checkout in place. Report its path and any pending main pull in
+  the `result:` line. Cleanup waits until the checkout is no longer in use.
 - **No GitHub remote** → `wt merge` (squashes, ff's main, removes the worktree) is the
   fallback.
 - **A repo whose own land script merges the PR itself** (cells-app's `scripts/land-pr.sh`,

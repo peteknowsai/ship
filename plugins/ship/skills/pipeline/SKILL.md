@@ -1,9 +1,14 @@
 ---
 name: pipeline
-description: Use for any code change in a product/web repo, quick fix to full feature. Ship sizes the ceremony itself and stops only when Pete's taste or a risky merge is in play. Explicit verbs pin the process, "/launch express <tweak>" and "/launch design <idea>"; anything else sizes itself. EXPRESS (a tweak, no spec or plan, straight to a tested merge), SELF-DIRECTED (writes its own plan, builds, reviews, tests and merges with no stops), or GATED (a storyboard Pete locks, and a plan card when it has a call for him), and a gate fires only when Pete's answer would change what gets built. Auto-triggers on change requests; you never type it. Do NOT use for a question or pure analysis. Never edit main directly.
+description: Run Ship for product or web changes, from a quick fix through a tested merge. Use /ship:pipeline express for a small change or /ship:pipeline design for a storyboard. Otherwise choose the process by scope and risk. Skip questions and pure analysis.
 ---
 
-# /launch — idea to merged, in one command
+# Ship — idea to merged, in one command
+
+**In T3 Code** use the thread's checkout and follow `~/.codex/skills/ship/SKILL.md`
+with the same arguments. Resolve its resources beside that file. If it is missing,
+report the missing installation. The rest of this pipeline is for standalone Claude
+Code only, including its Worktrunk commands.
 
 You run a feature from idea to merged. Pete is heavy in DISCOVER (his taste), glances at a
 card only when it needs him, and comes back at the end. Everything else is automatic: ship
@@ -14,7 +19,7 @@ covers, the whole thing in one pass: one plan, one build, one review, one merge.
 spec means a bigger plan and a longer build, and that is wanted: no "Ship 1 of 4", no "later
 phase". Phasing is Pete's to ask for.
 
-**Every artifact Pete sees is a condensed HTML page** in the html-effectiveness patterns his
+**The storyboard and cards are HTML pages** in the html-effectiveness patterns his
 global instructions name: plain-English lead first, structure as diagrams and side-by-sides,
 depth behind collapsibles, anything visual a live embed. Prune hard inside that format: Pete
 tried landing-page cards and kept the plain doc. The storyboard is the one page that is
@@ -32,12 +37,12 @@ management (`wt` owns birth to death); a promotion script that is Pete's ritual.
 
 ## Verbs and sizing
 
-The first word pins the process: `express` or `design`. Anything else, a bare `/launch <idea>`
-or the auto-trigger, sizes itself. Every verb rides the same rails.
+In Claude Code, `/ship:pipeline` and the personal `/launch` shortcut both run Ship.
+The first word can pin the process. Otherwise size the change from the request.
 
-- **`/launch express <tweak>`** pins EXPRESS. It pins ceremony down, never safety: a money
+- **`/ship:pipeline express <tweak>`** pins EXPRESS. It pins ceremony down, never safety: a money
   path or a taste call promotes per the mid-flight rule regardless.
-- **`/launch design <idea>`** pins GATED and the full design workshop (storyboard, rounds,
+- **`/ship:pipeline design <idea>`** pins GATED and the full design workshop (storyboard, rounds,
   lock, a plan card when it has a call, plan, build). Pete is saying taste is in play; never downgrade it,
   however mechanical the work looks. With no card key, in a repo whose `board:` names one,
   stage 0 files its card before the fork (Pete, 2026-11-06).
@@ -95,22 +100,28 @@ a taste call past Pete.
 
 His global instructions set the voice. Ship adds these, for everything he reads: stage
 updates, `needs input:` and `result:` lines, storyboard captions and questions, the cards and
-the PR body's first lines. Messages between sessions are exempt.
+the PR body's first lines. Keep full detail for Pete and Claude Duet in every mode.
+Duet summarizes and relays spoken design feedback. Keep options answerable in text.
+
+End every Ship reply, including progress, questions, stops and completion, with
+**Decisions needed**. List each unresolved question, named options, your recommendation
+and why. Use `- None.` if nothing is open. Always put this list last, after any status line.
+
+For every visual design, including EXPRESS fixes, alternatives, revisions and built UI,
+follow [design output](reference/design-output.md). Save the screenshot and plain text
+outside the worktree. Include both absolute paths and the full description in chat.
 
 - **Open with what this is**: the repo and the feature in his words, with its card key
   ("cells-app, the flaky-tests fix (CEL-74):").
 - **Ship's own words stay inside ship**: driver, lane, tier, marker, gate, absorb, BACKEND,
   ledger, route, sweep, pre-flight, fan-out, brief. A word the run coined appears only if
   Pete used it first, or with a few words saying what it is.
-- **A call he has to make** recaps the decision in one line and gives ship's pick, so "yes"
-  is a complete answer.
-- **Every stage flip posts one line**: the goal, the stage, what's next. Again after a
+- **Every stage flip reports progress**: the goal, the stage, what's next. Again after a
   compaction or a side job; five runs had him asking "where are we?".
 - **FleetView reads the session.** Pete names it `ship:<slug>` at spawn. Status lines ride
   with the next tool call (`🔨 build 4/5 · <slug>`) and say where the work stands, never
-  the last command run. A turn that stops for him ends with a
-  `needs input:` line (the row goes to awaiting input); a landing ends with `result:`
-  (completed). Both end with `branch <branch> · worktree <path>` (`detached@<short-sha>`
+  the last command run. Before the decision list, include
+  `needs input:` when waiting or `result:` when landed. Both lines end with `branch <branch> · worktree <path>` (`detached@<short-sha>`
   before a branch exists), which catches the cross-repo case. Keep those prefixes and the
   tail exactly; the words between follow this section.
 
@@ -383,10 +394,6 @@ is stalled: one line to Pete, and keep waiting.
 **Recon may contradict the fork**: in a multi-repo workspace the target repo is a recon
 finding. Exit, `wt remove` the empty worktree, fork in the right repo, narrate the move.
 
-**Tidy on the way**: `wt remove <branch> -f` any worktree that provably landed (a merged
-PR whose `headRefOid` matches its HEAD, or a HEAD inside `origin/main`, clean tree). Never
-one with uncommitted work, one a live session holds (wt's 💬), or one under two hours old.
-
 ### 1 · DISCOVER — Pete's taste, up front  → marker: `discover`, then `gate:1`
 
 - **Recall first, on design ships**: `decisions.py relevant "<the idea in one sentence>"
@@ -396,7 +403,7 @@ one with uncommitted work, one a live session holds (wt's 💬), or one under tw
   "<what it changed>"` right then: the repo's log keeps it through a compaction, a resume and
   teardown, and a count from memory is a guess (company-pack). A call marked `[stale]`
   gives a retired engine a ship job, and this skill's text wins over it.
-- **Grill on the storyboard, never in chat.** Call the Skill tool with
+- **Draw the options and repeat the questions in the decision list.** Call the Skill tool with
   `mattpocock-skills:grilling` for how to ask, and recon answers the facts. A round asks at
   most three questions, the ones whose answer most changes what Pete gets, each a fork drawn
   as an options row (two frames, or two plain cards when nothing is visual) with your pick
@@ -442,7 +449,7 @@ one with uncommitted work, one a live session holds (wt's 💬), or one under tw
   direction is an options row, never prose. The words are captions and the round's questions;
   recon goes in one collapsed block at the foot. The driver draws every frame and caption; a
   subagent may build a heavy asset a frame calls for. Commit it, `stage.sh <root> gate:1`,
-  `show.sh <root> <slug> storyboard <file>`, and end the turn with `needs input:`
+  `show.sh <root> <slug> storyboard <file>`, and include `needs input:`
   ("storyboard round 1: reactions?"). Every round is a hard stop.
 - **Rounds**: Pete reacts by code; "yes" takes every pick on the page. Redraw in place in the
   same file, bump the round in its `<title>` and `data-round`, delete a killed frame and never
@@ -707,7 +714,7 @@ read where Sizing says.
   path and a change he said he'd try first: `stage.sh <root> gate:test`, the card,
   `needs input:`. On `land: auto` only a money path waits.
 - **`broken` after three rounds on one step, or `unverifiable`: park.** `stage.sh <root>
-  gate:input`, hand Pete the result and evidence, and end with `needs input:` ("test:
+  gate:input`, hand Pete the result and evidence, and include `needs input:` ("test:
   <feature>: couldn't prove <step>: <reason>"). Partial is `unverifiable`, never a footnote
   on a landing: three ships went to Pete with a known gap and he found it in minutes. The
   one exception is a step Pete said at PLAN is his check after: with it the only UNWALKED
@@ -832,7 +839,7 @@ Landing variants.
    or a removed folder (CEL-233, CEL-217). `wt -C <main> remove feature/<slug> -f`, then
    `rm -rf <worktree>` once `git worktree list` no longer shows it (the harness's
    `.claude/.cc-writes` keeps the folder alive); if the harness refuses because it is the
-   session's own folder, leave it to `wt-sweep`. If `ExitWorktree` answers that no session is
+   session's own folder, leave it in place and report the path. If `ExitWorktree` answers that no session is
    active, `cd <main checkout>` after this step, so the next ship's `EnterWorktree` takes.
 5. **Tidy the branch and main**: `git -C <main> push origin --delete feature/<slug>` (a
    "remote ref does not exist" means the repo already deleted it); `git -C <main> pull
@@ -875,7 +882,7 @@ Landing variants.
      production deploy or pushes a production database by hand, and never makes Pete run
      one; an integration lane or a promotion is rare-cases.
 7. **Close out.** `show.sh … review <file> done` the landed card.
-   Run RETRO, then end with `result:`: what shipped, one sentence, the live links, `· retro
+   Run RETRO, then include `result:`: what shipped, one sentence, the live links, `· retro
    sent` when it was, then the follow-ups (TEST). Only a landing earns `result:`.
 
 ### 7 · RETRO — only what's big  → no marker
@@ -899,7 +906,7 @@ sends nothing. Never invent a lesson.
 
 ## Every stop
 
-A stop is a hard stop: show the page, write the marker, end the turn with `needs input:`,
+A stop is a hard stop: show the page, write the marker, include `needs input:`,
 and keep doing work the stop doesn't hold. Nothing else stops a ship. Once Pete answers,
 write the stage back (`stage.sh <root> plan`, `test`, `land`; mid-BUILD `build:<n>:<m>`, n
 the tasks in `.ship-done`), since a stop's marker counts as waiting on him until it moves.

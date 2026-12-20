@@ -1,4 +1,11 @@
-# ship — the /launch plugin repo
+# Ship
+
+The Codex skill for Astra 6.3 lives in `codex/ship/`. Its templates and helpers link
+to the pipeline's originals. Keep its entry point independent of Claude hooks and
+model routing. The local Codex install links to the checkout, so the cache deploy
+below applies only to Claude Code.
+
+## Claude Code plugin
 
 The Claude Code plugin behind `/launch` (marketplace `peteknowsai/ship`). Skills live in
 `plugins/ship/skills/` (`pipeline` is /launch itself, plus `verify`); the pipeline's rare
@@ -67,7 +74,9 @@ the text they loaded at startup — only new sessions get the change.
 
 ## House rules
 
-- Every change rides a `wt` worktree off main, however small — same rails a ship itself uses.
+- In T3 Code use the thread's worktree. For a fresh branch from a local thread use
+  `t3_worktree_handoff`. Leave checkout and local branch cleanup to T3. Standalone
+  Claude Code can use Worktrunk for its own checkouts.
 - Skill authoring discipline (pressure-test first) comes from skill-creator / superpowers
   writing-skills — this repo adds no workflow of its own.
 - **The pipeline skill stays under 1,000 lines.** It loads whole on every run. A lesson from
