@@ -68,14 +68,14 @@ and make up your own.
 
 - **Faster.** Where someone sits waiting, Neon goes for ten times faster. Measure before and after at
   the size it really runs, and keep the results identical.
-- **Plainer.** Astra makes the code shorter and simpler. It looks and behaves the same, and stays
-  fast. This goes last, because speed work leaves long code behind.
-- **Words.** Neon takes a pass at what people read. For headlines, emails and the lines that matter
-  most, have two models write them and pick.
+- **Plainer.** Astra makes the code shorter and simpler. It looks and behaves the same. When you do
+  both, go for speed first, then measure again after simplifying.
+- **Words.** Neon takes a pass at what people read. When the words really matter, two models can
+  write them and you pick.
 
-Rinse a single change before its review, so Pete approves the final version. Rinse a whole area
-from `main` right after a release, as its own PR, never on the way out the door. Whoever rinsed
-doesn't count as a reviewer. Tell Pete in a line.
+Rinse a single change before its review, so Pete approves the final version. If a whole area needs
+one, give it its own PR just after a release, never on the way out the door. Whoever rinsed doesn't
+count as a reviewer.
 
 ## The team
 
@@ -92,7 +92,7 @@ like “I'm putting two Astra threads on the signup flow in the browser while I 
 | --- | --- | --- |
 | **Opus 5.6** | Creative and expressive builds. Hard or tangled code, design, joining work together | It can build too much and write flat copy, which a rinse can fix. Its last version missed the most bugs in review, and 5.6 is untested, so don't make it the only reviewer |
 | **Astra 6.3** | Using the real app in a browser or on a device, as each kind of user. Planning. Review. Rewriting a finished build plainer. Long jobs with a clear finish, in persistent mode | Very wordy in review, so filter it |
-| **Neon** | Finding bugs and security holes. Reading a whole repo, long logs or video at once. Web research. Speeding up slow code. Words people read, like screens and ads. Clearly specified builds in parallel | Weakest at design and at long, open-ended builds. Writes long, in code and in copy |
+| **Neon** | Finding bugs and security holes. Reading a whole repo, long logs or video at once. Web research. Speeding up slow code. Words people read, ads most of all. Clearly specified builds in parallel | Weakest at design and at long, open-ended builds. Writes long, in code and in copy |
 
 Astra and Neon miss different bugs, so together they make the best pair of reviewers. A small job
 is faster alone.
