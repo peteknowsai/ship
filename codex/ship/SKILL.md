@@ -52,7 +52,7 @@ he takes. Otherwise decide, say what you chose, and carry on.
 - **Every design comes as a picture and words**: a screenshot and a plain-text description,
   for options, revisions and the built screen. See [design output](references/design-output.md).
   New images come from the `agy-imagegen` skill. Send it only the references you mean to share,
-  and tell Pete before using another image service.
+  and get Pete's OK before using another image service.
 - **Every reply ends with “Decisions needed”.** One item per open decision, with the question,
   named options, your recommendation and why, or `- None.` Nothing follows it. Keep the full
   detail in the thread above it, answerable from text alone, since Claude Duet reads it to Pete.

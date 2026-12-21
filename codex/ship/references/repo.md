@@ -31,8 +31,9 @@ tools in T3. Link it and reuse it throughout. Skip this when Pete asked for loca
 repo lands without PRs.
 
 Where these references name a stage, set it with [stage.sh](../scripts/stage.sh)
-`<worktree> <stage>`. Pete's status line and worktree cleanup outside T3 read that marker, and the
-agents' Chrome must not be used from a worktree that has one.
+`<worktree> <stage>`. It writes `.ship-stage`, which Pete's status line and worktree cleanup outside
+T3 read, and the agents' Chrome must not be used from a worktree that has one. Delete it when the
+run ends, wherever Pete asked it to stop.
 
 ## Setup
 
@@ -61,30 +62,28 @@ agents' Chrome must not be used from a worktree that has one.
 
 ## Landing
 
-1. Check the actual effects of merging, including `live:` and `deploy:`. If Pete
-   asked to try it or landing touches money or irreversible state, show the
-   verified result and wait for explicit approval of this action in this conversation unless already
-   approved for this scope. Respect an explicit `land: auto` waiver for reversible
-   trial checks on a non-deploying repo. Money always needs approval. Honor
-   `release:` only on its own release instruction.
-2. Confirm the target, branch head, diff and required checks. If the base moved,
-   integrate according to the repo's policy, resolve conflicts and repeat affected
-   review and QA. Rerun full gates on a changed integrated tree. Never land an
-   unreviewed replacement head. If the effects changed, revisit approval.
-3. **Collector first.** At the tested draft wait for “ship it”. In a collector
-   repo follow [Ship commands](commands.md), then stop at confirmed queue handoff.
-   Skip all direct merge, release and post-merge steps here. In other repos
-   mark `land` once authorized. A repo's landing script owns integration, including
+1. Check what merging sets off, including `live:` and `deploy:`. Stop at the tested
+   draft, show Pete the result and tell him, naming any live deploy, money, permanent
+   change or message to real people. Wait for “ship it” on that version. An OK from
+   the design stage doesn't count. Honor `release:` only on “release now”.
+2. **Collector first.** In a collector repo follow [Ship commands](commands.md) from
+   here and stop at confirmed queue handoff. The collector updates the branch from
+   main itself. Skip the steps below, except the cleanup limits in the last one.
+3. Confirm the target, branch head, diff and required checks. If the base moved,
+   integrate according to the repo's policy, repeat affected review and QA, and
+   rerun full gates on the integrated tree. A clean update keeps Pete's approval
+   once those pass. Resolving a conflict or adding any other change needs a new one.
+4. Mark `land` once authorized. A repo's landing script owns integration, including
    when it merges the PR itself. Run it from the required checkout on the pushed
    head. Never follow it with a second merge. With `land: direct`, rebase, recheck
    and fast-forward the target without a PR. Otherwise use the repo's PR flow
    (default squash on green). In T3 hand pending checks and reviews to the PR
    watcher. Include the evidence and rollback risk in the PR.
    With no remote, follow the local integration contract or report the tested branch.
-4. Verify the merged revision on the intended base. Observe the authorized deployment
+5. Verify the merged revision on the intended base. Observe the authorized deployment
    of that revision and run `smoke: main` where declared. Restart a configured
    `worker:` only when idle. Report merged and live separately.
-5. Preserve evidence, stop only this run's services, release its temporary resources
+6. Preserve evidence, stop only this run's services, release its temporary resources
    and remove its marker. Leave T3 worktrees and local branches to T3, even after
    merge or settlement. Skip checkout removal and pruning in repo cleanup recipes.
    Outside T3 only remove a clean checkout created by this run, from outside it,
