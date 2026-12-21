@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,13 @@ NO_ANSWER = "no answer to the merge, it may have landed"
 WAITING = {"checks pending", NO_CI, "missing or incomplete checks", "merge blocked or pending",
            "state changed during checks", "updating from main", "waiting for the merge ahead"}
 STUCK = 2 * 3600
+T3 = Path.home() / ".local" / "bin" / "t3"
+T3_DB = Path.home() / ".t3" / "userdata" / "statev2.sqlite"
+TRAIN = "scheduled-task:78b74917-a37a-4a9d-9103-5aa77799f857"  # T3's 6am HomeZero release
+CATCH_UP = ("The Mac was asleep at 6am, so T3 missed today's release. Do it now. You are the Daily "
+            "Release Train for peteknowsai/hz. Run `git fetch origin`, then follow the release skill "
+            "as it is on main, end to end: `git show origin/main:.agents/skills/release-now/SKILL.md`. "
+            "If any check fails, do not promote. Say what broke and which commits are waiting.")
 PR_FIELDS = """
   number state isDraft baseRefName baseRefOid headRefName headRefOid
   headRepository { nameWithOwner } mergeable mergeStateStatus reviewDecision
@@ -380,6 +388,37 @@ def stale(path, seconds):
     return not checked or older(checked, seconds)
 
 
+def catch_up():
+    """Start the 6am release if T3 slept through it. T3 itself waits for the next morning."""
+    db = sqlite3.connect(f"file:{T3_DB}?mode=ro", uri=True, timeout=10)
+    try:
+        row = db.execute("select enabled, last_run_error, next_run_at, updated_at, thread_id "
+                         "from scheduled_tasks where task_id = ?", (TRAIN,)).fetchone()
+    finally:
+        db.close()
+    if not row:
+        raise LookupError("no release schedule in T3")
+    enabled, error, upcoming, updated, thread = row
+    # T3 keeps an old "Missed" through edits and pauses, so it only counts when the run that was
+    # due at the last pass has gone by and T3 wrote after it. Saved last, so a failure is tried again.
+    state = ROOT / "release.json"
+    due = load(state).get("next")
+    if enabled and due and older(due, 0):
+        if not upcoming or older(upcoming, 0):
+            return  # T3 hasn't dealt with it yet
+        missed = dt.datetime.fromisoformat(due)
+        if (error or "").startswith("Missed") and dt.datetime.fromisoformat(updated) >= missed:
+            found = json.loads(command(str(T3), "thread", "show", thread, "--json"))["thread"]
+            # shortcut: anything in that thread since the missed time counts as today's release.
+            # Read its runs instead if other work ever happens there.
+            if dt.datetime.fromisoformat(found["updatedAt"]) < missed:
+                if found["pendingRequestCount"] or found["activeRunId"]:
+                    raise RuntimeError("the release thread is busy or waiting for an answer")
+                command(str(T3), "thread", "send", thread, CATCH_UP)
+                print("release started, T3 missed", due)
+    save(state, {"next": upcoming if enabled else None})
+
+
 def run(connect):
     report = ROOT / "status.json"
     before = load(report)
@@ -390,6 +429,13 @@ def run(connect):
     except Exception as exc:
         print("queue", type(exc).__name__, exc, file=sys.stderr)
         results, seen = {"queue": "unavailable"}, dict(known)
+    # Not while GitHub is out of reach, or in a pass that merged, so main's build can finish first.
+    if "queue" not in results and not any(s.startswith(("merged ", NO_ANSWER)) for s in results.values()):
+        try:
+            catch_up()
+        except Exception as exc:
+            print("release", type(exc).__name__, exc, file=sys.stderr)
+            results["release"] = "catch-up failed"
     for n, status in results.items():
         if status.startswith("merged "):
             continue
@@ -399,7 +445,7 @@ def run(connect):
         lasting = status not in WAITING and last.get(n) == status
         late = "stuck" not in item["told"] and older(item["since"], STUCK)
         if status not in item["told"] and (lasting or late):
-            name = "HomeZero queue" if n == "queue" else f"HomeZero PR {n}"
+            name = f"HomeZero {n}" if n in ("queue", "release") else f"HomeZero PR {n}"
             if notify(f"{name}: {'stuck, ' if late else ''}{status}"):
                 item["told"] += [status, "stuck"] if late else [status]
     save(report, {"checked": now().isoformat(), "results": results, "seen": seen})

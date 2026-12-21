@@ -5,8 +5,11 @@ unless a build is red.
 
 Ship queues a PR once it's reviewed and proven. For each one this checks that the commit is
 the one that was queued, that HomeZero's CI passed on it, and that nothing conflicts. If main moved, it merges main in, waits
-for CI again, then merges. One merge per pass. It never touches `release`, so nothing here
-goes live.
+for CI again, then merges. One merge per pass. It never touches `release` itself.
+
+HomeZero's 6am release is a T3 schedule, and T3 skips it if the Mac is asleep. When T3 records a
+missed one, the next pass starts it in the same release thread, once. That thread runs its usual
+tests before anything goes live. Pausing the schedule in T3 pauses this too.
 
 | Command | What it does |
 | --- | --- |
@@ -30,6 +33,7 @@ stopped running.
 | `remote CI failure` | Rerun a flaky build and it merges by itself. Otherwise fix it |
 | `stuck, missing HomeZero CI` | If CI skips those files, such as the Mac app or `.github/`, Pete merges by hand. If not, rerun the build |
 | `check or merge failed` | GitHub refused or didn't answer. The reason is in the log |
+| `release: catch-up failed` | T3 wouldn't start the missed release. Say "release now" in a HomeZero thread |
 | `queue: unavailable` | GitHub or its login. `gh auth status` |
 
 Once a day it lists worktrees that look finished or lost. It never deletes one.
