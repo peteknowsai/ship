@@ -1,13 +1,67 @@
-# ship
+# Ship
 
-A Claude Code plugin: **`/launch`** takes a feature from **idea to merged in one command** — `worktree → discover → plan → build → review` — gating only on the two decisions that are actually yours: **locking the storyboard**, and **"go"** on the plan. Everything in between is automatic.
+Take a product change from idea through implementation, review, verification and landing.
+Ship runs in **T3 Code** and in standalone **Claude Code**. Both use the same storyboard,
+plan and review templates and the target repo's own checks and landing rules.
 
-It's opinionated. Built for a hands-off, PM-style workflow: you stay in your lane (product, design, taste, scope); the machine handles the mechanics and only stops at the two gates.
+## T3 Code
 
-## What it does
+Type `/ship` and say what you want. It's the same command and the same skill on Claude, Astra
+and Neon threads. The model you start with drives, and it brings in the others when they'd help.
 
-- **Two gates, only two.** Lock the storyboard (after discovery), then "go" on the plan when it has a call for you. Everything else runs without you.
-- **Sized to the ask.** Three lanes, ship picks: **express** (quick fix — no spec/plan, straight through to dev), **self-directed** (writes its own spec + plan, builds, reviews, merges — zero stops), **gated** (the two gates, when your taste is in play). Same worktree → merge → dev rails in all three; gates fire only when your answer would change what gets built.
+| Type | What happens |
+| --- | --- |
+| `/ship Retry failed imports without duplicating rows` | Ship sizes the work, builds it, has another model review it, proves it and finishes the PR, which then merges. |
+| `/ship express Fix the typo on the receipt` | A small fix, straight to a finished PR. |
+| `/ship design Let people reschedule a booking` | Design options first. Nothing gets built until you say “build it”. |
+
+Then answer in plain words. **Build it** approves the design. **Show me** brings up a preview.
+**Release now** is separate. A draft PR means not yet and a ready one means it will merge. Ship
+leaves a draft and asks if it has a new screen, flow or product choice you haven't seen, it spends
+money, messages people or deletes data, you wanted to try it first, or something is unproven.
+**Ship it** clears that draft to merge.
+**Hold**, **resume**, **status** and **scrap it** work on the current feature.
+See [commands and approval limits](codex/ship/references/commands.md) and
+[collector setup and recovery](collector/README.md).
+
+Use **New worktree** for new coding work. For an existing change, go back to its thread. T3 makes
+and cleans up the worktrees.
+
+### Working through Claude Duet
+
+Duet can start or steer any Ship mode. For example, in the HomeZero project
+send `/ship design Compare two neighborhoods. Design only. Stop after round one.`
+Keep feedback in that thread, referencing a frame by name or ID. Duet handles
+spoken summaries. Ship keeps the full detail and ends every reply with
+**Decisions needed**, listing the options and recommendation for each open
+question, or **None**.
+
+Each visual design gets a PNG and a plain-text walkthrough on the session host
+under `~/.ship/designs/<repo>/<run>/<round>/<frame>.{png,txt}`. The reply includes
+both absolute paths and the description itself for clients without file access.
+These files survive worktree cleanup. Use safe sample data.
+
+### Install in T3 Code
+
+All three models link to one folder in this checkout, so an edit here reaches all of them.
+
+```sh
+ln -s "$PWD/codex/ship" ~/.claude/skills/ship
+ln -s "$PWD/codex/ship" ~/.codex/skills/ship
+ln -s "$PWD/codex/ship" ~/.gemini/config/skills/ship
+```
+
+Keep the checkout in place. Start a fresh session, or run **Restart agent session** in T3 Code's
+command palette.
+
+## Standalone Claude Code
+
+The Claude plugin uses `/ship:pipeline`. The hooks, model routing and setup below apply to it.
+
+### What it does
+
+- **Design decisions.** Lock the storyboard after discovery, then say “go” if the plan still has a decision for you.
+- **Three lanes.** Express handles a small fix, self-directed plans and builds independently, and gated waits on product decisions. Each stops at a tested draft by default.
 - **You read the meta, never the diff.** Every checkpoint puts an HTML page in a background Chrome tab, never taking the screen — a **storyboard** (an artboard board of every screen and state, live mockups, not a document), a **plan card** when the plan has a call for you, and a **review card** at merge or when a ship parks. Never "go read the PR."
 - **Gate notifications.** When a ship parks at a gate, a desktop notification taps you on the shoulder (Ghostty-native, with a macOS fallback) — so you can walk away.
 - **Gate buttons.** At a gate, buttons appear above the prompt. Type a bare digit into an empty prompt (and pause), or click:
@@ -21,35 +75,37 @@ It's opinionated. Built for a hands-off, PM-style workflow: you stay in your lan
   "Show" brings that page's tab to the front (the newest of the preview and localhost for "open the app"). "Lock it" and "go" send those words as if you typed them, and the buttons hide until the turn they start ends. Reactions to a storyboard round still get typed, and "merge main" never gets a button. Since a lone digit in an empty prompt presses a button, a reply that is just `2` answers the gate.
 - **Stage-aware status line.** Which ship, what phase (`designing → planning → building → reviewing → testing → landing`), ships-in-flight and how many of them wait on you (`✋ 2 wait on you · oldest 3d`), your context + weekly budget, effort level. A bold banner when the ship you're in needs you.
 - **Opus 5.5 drives; Fable 5.2 builds half the hard tasks and reads.** The main session builds in its own loop, and a Fable 5.2 subagent builds half the tasks whose heading ends `(hard)`, the ones `route.py plan` prints as `fable`. A fresh Fable 5.2 subagent reads the plan before BUILD and the branch at REVIEW, since a reader that wrote the code shares its blind spots. `scripts/route.py` keeps the ledger: each task's time and first-pass gates, filled from the clock and `route.py gate` runs, the reader's real and false finds, and the two engines side by side on hard tasks (`route.py report`).
-- **Ship tests it as Pete would, and a pass lands it.** TEST invokes the bundled `verify` skill: the session writes a QA script and runs it itself, in a browser through chrome-devtools and on iOS through agent-device (Pete's iPhone, or an Xcode simulator), fixes what fails and reruns, and its `works` lands the branch without waiting on Pete. Money paths, one-way doors and changes Pete asked to try himself still wait for his "merge main".
+- **Draft PR early.** Open a draft on the first working commit. A repository with a collector merges its queued changes.
 
-## What's in the plugin
+### What's in the plugin
 
 - `skills/pipeline` — the pipeline playbook, its scripts, and the storyboard / plan-card / review-card templates.
 - `skills/verify` — the QA run: writes a QA script, walks the running app the way Pete would, fixes what fails and reruns; its iPhone, Mac and browser extras load only when a repo needs them.
 - `hooks/` — the gate desktop-notification hook, and the gate-buttons mod (`register.ts`, a Claude Code mod; `claude plugin test plugins/ship` runs its tests).
 - `statusline.sh` — the stage-aware status line, with Anthropic quota.
 
-## Requires
+### Requires
 
-Declared as plugin `dependencies` (Claude Code will prompt/handle them): **superpowers**, **ponytail**, **worktrunk** (`wt`), and **mattpocock-skills** (`pr` for the PR body and its merge-danger call, `diagnosing-bugs` for a finding that comes back, `writing-for-agents` for briefs; install it from Matt's own marketplace, `claude plugin marketplace add mattpocock/skills`, since the official one lags). Optional but recommended: **impeccable** (the craft floor, and its detector in BUILD's pre-flight) for the discovery stage — without it, the storyboard is drawn from the product's stylesheet alone, still fine.
+Standalone Claude uses the Worktrunk CLI (`wt`). Leave its Claude plugin disabled when using T3.
 
-## Your standing stack stays personal
+Declared as plugin `dependencies` (Claude Code will prompt/handle them): **superpowers**, **ponytail**, and **mattpocock-skills** (`pr` for the PR body and its merge-danger call, `diagnosing-bugs` for a finding that comes back, `writing-for-agents` for briefs; install it from Matt's own marketplace, `claude plugin marketplace add mattpocock/skills`, since the official one lags). Optional but recommended: **impeccable** (the craft floor, and its detector in BUILD's pre-flight) for the discovery stage — without it, the storyboard is drawn from the product's stylesheet alone, still fine.
 
-`/launch` reads your **standing stack** (your default frameworks — never re-asked) from your own agent instructions, *not* from this plugin. In Claude Code that's usually `~/.claude/CLAUDE.md`. A repo's own `CLAUDE.md` / `AGENTS.md` overrides it. The plugin is the *process*; your stack is *you*.
+### Your standing stack stays personal
 
-## Install
+`/ship:pipeline` reads your **standing stack** (your default frameworks — never re-asked) from your own agent instructions, *not* from this plugin. In Claude Code that's usually `~/.claude/CLAUDE.md`. A repo's own `CLAUDE.md` / `AGENTS.md` overrides it. The plugin is the *process*; your stack is *you*.
+
+### Install
 
 ```
 /plugin marketplace add peteknowsai/ship
 /plugin install ship@ship
 ```
 
-The plugin brings the `ship:pipeline` skill, which also starts on its own for a change request, and `/ship:pipeline <idea>` types it. `/launch` is a personal command on top: a file at `~/.claude/commands/launch.md` whose body says to invoke `ship:pipeline` with the arguments. Plugin commands are always namespaced, and Claude Code's own built-in holds `/ship`.
+The plugin can also start on a change request.
 
 If you want the bundled status line, point your `statusLine` at it (or let the plugin's `statusLine` field wire it).
 
-## Tab groups in Chrome
+### Tab groups in Chrome
 
 `chrome/ship-tabs/` is a small Chrome extension that keeps ship's pages tidy. Ship opens
 every page through `pipeline/scripts/show.sh`, which uses `open -g` (Chrome never comes

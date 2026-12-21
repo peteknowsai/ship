@@ -32,13 +32,14 @@ replace parts of it.
   written, then `git push origin --delete <branch>` from the worktree, skip the main
   checkout's steps and the marker's removal except `deploy:`, which runs from a throwaway
   worktree pinned to `origin/main` (`git worktree add --detach <job tmp>/deploy origin/main`
-  after a fetch, removed after), and finish with `stage.sh <root> landed`. The
-  SessionEnd hook removes a landed worktree when the session closes, and `wt-sweep` (every
-  10 minutes) catches any the hook missed. Never `wt remove` the folder the session is
-  standing in. Main's pull waits for the next session in the main checkout; say so in the
-  `result:` line.
+  after a fetch, removed after), and finish with `stage.sh <root> landed`. Leave the
+  session's own checkout in place. Report its path and any pending main pull in
+  the `result:` line. Cleanup waits until the checkout is no longer in use.
 - **No GitHub remote** → `wt merge` (squashes, ff's main, removes the worktree) is the
   fallback.
+- **PR Collector**. At `gate:test`, “ship it” queues the approved, tested head.
+  Follow [Ship commands](commands.md). Keep the checkout and report queued only
+  after confirmation. The collector owns merge. Release stays separate.
 - **A repo whose own land script merges the PR itself** (cells-app's `scripts/land-pr.sh`,
   which merges main into the pushed PR head, collapses it to one commit from the PR title
   and the branch's commit messages, gates that tree by the paths the PR changes,
@@ -113,8 +114,8 @@ replace parts of it.
   which opens with who claims the merge, the stop unanswered here, LAND's checks and deploy
   watch unrun, and the card not in main. No match keeps the worktree: `gate:input`, naming
   what differs. Merged at any other stop: `gate:input`, saying what was unfinished.
-- **`land: auto`** lands as `pr` does, on the QA run's `works`: a one-way door or a try-it
-  change doesn't wait, a money path still waits for "merge main" (contract.md).
+- **`land: auto`** lands as `pr` does, directly on the QA run's `works` without stopping at
+  `gate:test`; a money path still waits for Pete's word (contract.md).
 - **`land: direct`** replaces LAND's checks and merge: from the worktree, `git fetch origin
   && git rebase origin/main`, re-gate and smoke as LAND step 1 says, `git push origin
   HEAD:main`, confirm main moved, then teardown and `git push origin --delete <branch>`.

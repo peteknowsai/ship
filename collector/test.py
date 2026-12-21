@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""The collector against a fake GitHub. No network, no real queue."""
+import copy
+import datetime as dt
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import urllib.error
+from unittest import mock
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).parent))
+import collector as c
+
+HEAD, BASE, NEW, MERGED = "a" * 40, "b" * 40, "c" * 40, "d" * 40
+
+
+def run_of(name, conclusion="SUCCESS", app="cloudflare-workers-and-pages", status="COMPLETED"):
+    return {"name": name, "status": status, "conclusion": conclusion, "checkSuite": {"app": {"slug": app}}}
+
+
+GUARD = run_of("GitGuardian Security Checks", app="gitguardian")
+
+
+def reviews(*states):
+    return {"nodes": [{"state": s} for s in states], "pageInfo": {"hasNextPage": False}}
+
+
+def label(*names):
+    return {"nodes": [{"name": n} for n in names], "pageInfo": {"hasNextPage": False}}
+
+
+def pr(head=HEAD, runs=None, state="SUCCESS", **over):
+    data = {"number": 7, "state": "OPEN", "isDraft": False, "baseRefName": "main", "baseRefOid": BASE,
+            "headRefName": "feat/x", "headRefOid": head, "headRepository": {"nameWithOwner": c.REPO},
+            "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": None,
+            "autoMergeRequest": None, "latestOpinionatedReviews": reviews(),
+            "labels": {"nodes": [{"name": c.READY}], "pageInfo": {"hasNextPage": False}},
+            "commits": {"nodes": [{"commit": {"oid": head, "statusCheckRollup": {"state": state, "contexts": {
+                "pageInfo": {"hasNextPage": False}, "nodes": runs or [GUARD, run_of(c.CI)]}}}}]}}
+    data.update(over)
+    return data
+
+
+class Fake:
+    """Answers only the exact calls the collector should make. Anything else is an error."""
+
+    def __init__(self, *reads, files=("homezero/app.ts",), behind=0, parents=(HEAD, BASE), queue=(7,)):
+        self.reads, self.files, self.behind = list(reads), files, behind
+        self.parents, self.queue, self.writes = parents, queue, []
+
+    def queued(self):
+        return list(self.queue)
+
+    def read(self, number):
+        return copy.deepcopy(self.reads.pop(0) if len(self.reads) > 1 else self.reads[0])
+
+    def api(self, path, data=None, method=None):
+        if method is None:
+            base, head = path.removeprefix("/compare/").removesuffix("?per_page=1").split("...")
+            assert base in (BASE, NEW) and head in (HEAD, NEW), path
+            return {"status": "diverged" if self.behind else "ahead", "behind_by": self.behind,
+                    "files": [f if isinstance(f, dict) else {"filename": f} for f in self.files]}
+        self.writes.append((method, path, data))
+        if (method, path) == ("POST", "/merges"):
+            assert data["base"] == "feat/x" and data["head"] == BASE, data
+            return {"sha": NEW, "parents": [{"sha": p} for p in self.parents]}
+        assert (method, path) == ("PUT", "/pulls/7/merge") and data["merge_method"] == "squash", path
+        return {"merged": True, "sha": MERGED}
+
+
+class Collector(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.told, self.delivers = [], True
+
+        def notify(text):
+            if self.delivers:
+                self.told.append(text)
+            return self.delivers
+        for target, value in (("ROOT", self.home / "state"), ("notify", notify), ("reconcile", lambda: []),
+                              ("advise", mock.Mock(side_effect=AssertionError("asked the model")))):
+            patch = mock.patch.object(c, target, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def queued(self):
+        c.save(c.receipt(7), {"head": HEAD, "time": c.now().isoformat()})
+
+    def test_merges_only_the_queued_commit(self):
+        self.queued()
+        git = Fake(pr())
+        self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+        self.assertEqual(git.writes, [("PUT", "/pulls/7/merge", {"sha": HEAD, "merge_method": "squash"})])
+        self.assertFalse(c.receipt(7).exists())
+
+    def test_dry_run_writes_nothing(self):
+        self.queued()
+        for behind, status in ((0, "would merge"), (2, "updating from main")):
+            git = Fake(pr(), behind=behind)
+            self.assertEqual(c.process(git, 7, False), status)
+            self.assertEqual(git.writes, [])
+
+    def test_refusals(self):
+        cases = {
+            "draft or closed": pr(isDraft=True),
+            "wrong repository or branch": pr(baseRefName="release"),
+            "head changed since it was queued": pr(head=NEW),
+            "another merge is scheduled": pr(autoMergeRequest={"enabledAt": "x"}),
+            "queue label missing or blocked": pr(labels=label(c.READY, "Hold")),
+            "review required": pr(latestOpinionatedReviews=reviews("APPROVED", "CHANGES_REQUESTED")),
+            "needs rebase": pr(mergeable="CONFLICTING"),
+            "checks pending": pr(state="PENDING"),
+            "check not green": pr(runs=[GUARD, run_of(c.CI, "SKIPPED")]),
+            c.NO_CI: pr(runs=[GUARD]),
+            "merge blocked or pending": pr(mergeStateStatus="UNSTABLE"),
+        }
+        for reason, data in cases.items():
+            with self.subTest(reason):
+                self.queued()
+                git = Fake(data)
+                self.assertEqual(c.process(git, 7, True), reason)
+                self.assertEqual(git.writes, [])
+
+    def test_a_label_alone_merges_nothing(self):
+        git = Fake(pr())
+        self.assertEqual(c.process(git, 7, True), "not queued here")
+        self.assertEqual(git.writes, [])
+
+    def test_ci_from_another_app_does_not_count(self):
+        self.queued()
+        self.assertEqual(c.process(Fake(pr(runs=[GUARD, run_of(c.CI, app="someone-else")])), 7, True), c.NO_CI)
+
+    def test_failed_ci_asks_the_model_once_and_never_merges(self):
+        self.queued()
+        c.advise.side_effect = None
+        c.advise.return_value = "Investigate"
+        git = Fake(pr(state="FAILURE", runs=[GUARD, run_of(c.CI, "FAILURE")]))
+        for _ in range(2):
+            self.assertEqual(c.process(git, 7, True), "remote CI failure. Advisory only: Investigate")
+        c.advise.assert_called_once_with(
+            {"checks": 2, "failed": 1, "cancelled": 0, "timed_out": 0, "build_failed": True})
+        self.assertEqual(git.writes, [])
+
+    def test_paths_ci_never_builds_need_no_build(self):
+        self.queued()
+        docs = pr(runs=[GUARD])
+        files = ["AGENTS.md", "homezero/docs/a.html", ".gitignore", ".claude/skills"]
+        self.assertTrue(c.process(Fake(docs, files=files), 7, True).startswith("merged"))
+        for files in (["AGENTS.md", ".github/workflows/promote.yml"], [".github/a.md"], [], ["homezero/mac/a.swift"],
+                      [{"filename": "a.md", "previous_filename": "homezero/app.ts"}], ["a.md"] * 300):
+            self.queued()
+            self.assertEqual(c.process(Fake(docs, files=files), 7, True), c.NO_CI)
+
+    def test_those_paths_still_refuse_a_failing_check(self):
+        self.queued()
+        red = pr(state="FAILURE", runs=[run_of("GitGuardian Security Checks", "FAILURE", "gitguardian")])
+        with mock.patch.object(c, "triage", return_value="x"):
+            self.assertIn("remote CI failure", c.process(Fake(red, files=["a.md"]), 7, True))
+
+    def test_behind_main_updates_then_merges_without_asking_again(self):
+        for state in ("CLEAN", "BEHIND"):
+            self.queued()
+            git = Fake(pr(mergeStateStatus=state), behind=1)
+            self.assertEqual(c.process(git, 7, True), "updating from main")
+            self.assertEqual([w[:2] for w in git.writes], [("POST", "/merges")])
+            git = Fake(pr(head=NEW))
+            self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+            self.assertEqual(git.writes[0][2]["sha"], NEW)
+
+    def test_a_push_during_the_update_needs_queueing_again(self):
+        self.queued()
+        git = Fake(pr(), behind=1, parents=(MERGED, BASE))
+        self.assertEqual(c.process(git, 7, True), "head changed since it was queued")
+        self.assertEqual(json.loads(c.receipt(7).read_text())["head"], HEAD)
+        self.assertEqual(c.process(Fake(pr(head=NEW)), 7, True), "head changed since it was queued")
+
+    def test_a_failed_update_leaves_nothing_to_exploit(self):
+        self.queued()
+        git = Fake(pr(), behind=1)
+        git.api = mock.Mock(side_effect=[git.api(f"/compare/{BASE}...{HEAD}?per_page=1"), OSError("409")])
+        self.assertEqual(c.collect(git, True), {7: "check or merge failed"})
+        self.assertEqual(c.process(Fake(pr(head=NEW)), 7, True), "head changed since it was queued")
+
+    def test_leaving_the_queue_ends_the_receipt(self):
+        self.queued()
+        for gone in (pr(isDraft=True), {**pr(), "state": "CLOSED"}, pr(labels=label())):
+            for reads, queue in (([gone], ()), ([gone], (7,)), ([pr(), gone], (7,))):
+                self.queued()
+                c.collect(Fake(*reads, queue=queue), False)
+                self.assertTrue(c.receipt(7).exists())
+                c.collect(Fake(*reads, queue=queue), True)
+                self.assertEqual(c.collect(Fake(pr()), True), {7: "not queued here"})
+
+    def test_a_lagging_list_does_not_end_a_receipt(self):
+        self.queued()
+        self.assertEqual(c.collect(Fake(pr(state="PENDING"), queue=()), True), {7: "checks pending"})
+        self.assertTrue(c.receipt(7).exists())
+
+    def test_one_merge_per_pass(self):
+        self.queued()
+        self.assertEqual(c.collect(Fake(pr(), queue=(7, 8)), True),
+                         {7: "merged " + MERGED, 8: "waiting for the merge ahead"})
+
+    def test_an_unanswered_merge_ends_the_pass(self):
+        refused = urllib.error.HTTPError("", 405, "", {}, io.BytesIO())
+        for error, first, second in ((OSError("timed out"), c.NO_ANSWER, "waiting for the merge ahead"),
+                                     (refused, "check or merge failed", "head changed since it was queued")):
+            self.queued()
+            git = Fake(pr(), queue=(7, 8))
+            diff = git.api(f"/compare/{BASE}...{HEAD}?per_page=1")
+            git.api = mock.Mock(side_effect=[diff, error])
+            c.save(c.receipt(8), {"head": MERGED})
+            self.assertEqual(c.collect(git, True), {7: first, 8: second})
+
+    def test_state_moving_mid_check_stops_the_merge(self):
+        for second in (pr(baseRefOid=NEW), pr(head=NEW), pr(state="PENDING")):
+            self.queued()
+            git = Fake(pr(), second)
+            self.assertEqual(c.process(git, 7, True), "state changed during checks")
+            self.assertEqual(git.writes, [])
+
+    def later(self, hours):
+        clock = c.now() + dt.timedelta(hours=hours)
+        patch = mock.patch.object(c, "now", lambda: clock)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_problems_are_told_once_and_only_when_they_last(self):
+        self.queued()
+        git = Fake(pr(mergeable="CONFLICTING"))
+        for expected in (0, 1, 1):
+            c.run(lambda: git)
+            self.assertEqual(len(self.told), expected)
+        c.enqueue(Fake(pr()), 7, HEAD)  # queued again, so the same problem is news again
+        c.run(lambda: git)
+        c.run(lambda: git)
+        self.assertEqual(self.told, ["HomeZero PR 7: needs rebase"] * 2)
+
+    def test_still_unmerged_after_two_hours_is_told_once(self):
+        self.queued()
+        waits = [pr(state="PENDING"), pr(runs=[GUARD]), pr(mergeStateStatus="UNSTABLE")]
+        c.run(lambda: Fake(waits[0]))
+        self.assertEqual(self.told, [])
+        self.later(3)
+        for data in waits[1:] + waits:  # the reason keeps changing
+            c.run(lambda: Fake(data))
+        self.assertEqual(self.told, ["HomeZero PR 7: stuck, " + c.NO_CI])
+
+    def test_an_earlier_problem_does_not_hide_a_long_wait(self):
+        self.queued()
+        for _ in range(2):
+            c.run(lambda: Fake(pr(mergeable="CONFLICTING")))
+        self.later(3)
+        for _ in range(2):
+            c.run(lambda: Fake(pr(state="PENDING")))
+        self.assertEqual(self.told, ["HomeZero PR 7: needs rebase", "HomeZero PR 7: stuck, checks pending"])
+
+    def test_an_undelivered_notification_is_tried_again(self):
+        self.queued()
+        self.delivers = False
+        with mock.patch.object(c, "reconcile", lambda: ["one"]):
+            for _ in range(3):
+                c.run(lambda: Fake(pr(mergeable="CONFLICTING")))
+            self.delivers = True
+            for _ in range(2):
+                c.run(lambda: Fake(pr(mergeable="CONFLICTING")))
+        self.assertEqual(self.told, ["HomeZero PR 7: needs rebase",
+                                     "1 new leftover worktrees to look at. Ask Ship for status."])
+
+    def test_an_outage_is_told_whatever_the_error(self):
+        for error in (OSError, RuntimeError, OSError):
+            c.run(mock.Mock(side_effect=error))
+        self.assertEqual(self.told, ["HomeZero queue: unavailable"])
+
+    def test_a_damaged_report_does_not_stop_merging(self):
+        self.queued()
+        (c.ROOT / "status.json").write_text("{")
+        self.assertEqual(c.run(lambda: Fake(pr())), {"7": "merged " + MERGED})
+
+    def test_queueing_says_when_the_collector_is_not_running(self):
+        self.assertIn("NOT RUNNING", c.enqueue(Fake(pr()), 7, HEAD))
+        c.run(lambda: Fake(pr(state="PENDING")))
+        self.assertNotIn("NOT RUNNING", c.enqueue(Fake(pr()), 7, HEAD))
+        self.later(2)
+        self.assertIn("NOT RUNNING", c.enqueue(Fake(pr()), 7, HEAD))
+
+    def test_queue_and_hold(self):
+        c.enqueue(Fake(pr()), 7, HEAD)
+        self.assertEqual(json.loads(c.receipt(7).read_text())["head"], HEAD)
+        c.hold(7)
+        self.assertFalse(c.receipt(7).exists())
+        with self.assertRaises(ValueError):
+            c.enqueue(Fake(pr(head=NEW)), 7, HEAD)
+        self.assertFalse(c.receipt(7).exists())
+
+
+class Reconcile(unittest.TestCase):
+    def test_reports_leftovers_and_removes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            repo, trees = home / "Projects/demo", home / ".t3/worktrees/demo"
+
+            def git(*args, at=repo):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(at), *args],
+                               check=True, capture_output=True)
+            repo.mkdir(parents=True)
+            git("init", "-b", "main")
+            git("commit", "--allow-empty", "-m", "first")
+            for name in ("landed", "dirty", "unmerged"):
+                git("worktree", "add", "-b", name, str(trees / name))
+            (trees / "dirty/note").write_text("unsaved")
+            (trees / "unmerged/new").write_text("work")
+            git("add", ".", at=trees / "unmerged")
+            git("commit", "-m", "work", at=trees / "unmerged")
+            (trees / "stray").mkdir()
+
+            def everything():
+                return {p: p.read_bytes() if p.is_file() else None for p in home.rglob("*")}
+            before = everything()
+            with mock.patch.object(c.Path, "home", return_value=home):
+                found = c.reconcile()
+            self.assertEqual(everything(), before)
+            self.assertEqual(len(found), 2, found)
+            self.assertTrue(any("possibly integrated" in f and f.endswith("/landed") for f in found))
+            self.assertTrue(any(f.startswith("Unmatched") and f.endswith("/stray") for f in found))
+
+
+if __name__ == "__main__":
+    unittest.main()

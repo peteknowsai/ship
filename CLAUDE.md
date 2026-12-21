@@ -1,13 +1,22 @@
-# ship — the /launch plugin repo
+# Ship
 
-The Claude Code plugin behind `/launch` (marketplace `peteknowsai/ship`). Skills live in
-`plugins/ship/skills/` (`pipeline` is /launch itself, plus `verify`); the pipeline's rare
-shapes, contract keys, card rules and reader briefs sit in its `reference/`. The bare
-`/launch` slash command is a *personal* command at `~/.claude/commands/launch.md` (a thin
-dispatcher to `ship:pipeline`) — plugin commands are always namespaced `plugin:command`,
-so a command in this repo would surface as the awkward `/ship:launch`. Don't add one back.
-It was `/ship` until Claude Code 2.1.331 took that name for a built-in, which keeps a
-custom `/ship` from loading at all (2026-11-23; renamed 2026-11-28).
+The T3 Code skill lives in `codex/ship/`. Its templates and helpers link
+to the pipeline's originals. Keep its entry point independent of Claude hooks and
+model routing.
+
+`~/.claude/skills/ship`, `~/.codex/skills/ship` and `~/.gemini/config/skills/ship` all link to
+this checkout, so `/ship` is the same skill on Claude, Astra and Neon, and an edit on `main` here
+is live for all three. The cache deploy below applies only to the Claude Code plugin.
+
+## Claude Code plugin
+
+The standalone Claude Code pipeline is `/ship:pipeline` (marketplace `peteknowsai/ship`). Its
+skills live in `plugins/ship/skills/` (`pipeline` and `verify`), and the pipeline's rare shapes,
+contract keys, card rules and reader briefs sit in its `reference/`. Plugin commands are always
+namespaced `plugin:command`, so don't add a bare command here. Claude Code 2.1.331 took `/ship` for
+a built-in and a custom one stopped loading, so Pete used `/launch` from 2026-11-28 to 2026-12-21.
+On 2.1.353 a custom `/ship` loads and runs with its arguments. If it stops after an update, check
+for the built-in first.
 
 ## Checks
 
@@ -16,15 +25,15 @@ Most scripts under `plugins/ship/skills/pipeline/scripts/` and `plugins/ship/hoo
 for it in the header first: a script without one takes the flag as an ordinary argument
 (`share-host.sh` then waits on stdin, `gate-notify.sh` can send a notification). The rest:
 `node chrome/ship-tabs/test.mjs`,
-`node share/worker/test.mjs`, `bash plugins/ship/statusline-test.sh`,
+`node share/worker/test.mjs`, `python3 collector/test.py`, `bash plugins/ship/statusline-test.sh`,
 `claude plugin test plugins/ship` and `~/.local/bin/ship-vms --selftest`.
 
 ## Side systems
 
-Four systems ride along with the plugin, each with notes in `.claude/rules/`. A rule loads by
+Five systems ride along with the plugin, each with notes in `.claude/rules/`. A rule loads by
 itself only for a file inside the session's own working directory. The maintainer session
 sits in main and edits worktrees by path, so none loads for it: Read the system's rule
-before the first edit to one of its files. Pete's Mac runs all four from this main checkout,
+before the first edit to one of its files. Pete's Mac runs all five from this main checkout,
 so a worktree edit is live only once it merges and main pulls, plus the step its line names.
 
 - **ship-tabs**, `.claude/rules/ship-tabs.md`: the Chrome extension in `chrome/ship-tabs/`
@@ -40,6 +49,10 @@ so a worktree edit is live only once it merges and main pulls, plus the step its
   `mac-vm.sh`. A script change is live on the next click, a Swift change only after `bash
   menubar/install.sh` from main. Never run `mac-vm.sh view`; Pete's own VM, `pete-mac`, is
   driven only through his `my-mac` skill.
+- **Collector**, `.claude/rules/collector.md`: `collector/`, the launchd job that merges
+  finished HomeZero PRs, with no AI in the loop. A script change is live on the pull, a
+  plist change after `bash collector/install.sh` from main. Never run `collect --apply` by hand
+  to test it: that is a real merge.
 - **Status line and gate buttons**, `.claude/rules/status-line.md`:
   `plugins/ship/statusline.sh`, and the mod in `plugins/ship/hooks/` that draws the gate
   buttons. Both read the stage marker `stage.sh` and `route.py` write. The status line is
@@ -67,7 +80,9 @@ the text they loaded at startup — only new sessions get the change.
 
 ## House rules
 
-- Every change rides a `wt` worktree off main, however small — same rails a ship itself uses.
+- In T3 Code use the thread's worktree. For a fresh branch from a local thread use
+  `t3_worktree_handoff`. Leave checkout and local branch cleanup to T3. Standalone
+  Claude Code can use Worktrunk for its own checkouts.
 - Skill authoring discipline (pressure-test first) comes from skill-creator / superpowers
   writing-skills — this repo adds no workflow of its own.
 - **The pipeline skill stays under 1,000 lines.** It loads whole on every run. A lesson from
