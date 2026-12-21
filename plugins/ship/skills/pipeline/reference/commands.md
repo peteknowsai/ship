@@ -2,9 +2,9 @@
 
 Use the current thread and feature. Resolve ambiguous references before acting.
 Keep Pete's full detail, named design options, screenshots and descriptions in
-the thread. Duet can start a ship, relay feedback and design choices, and steer
-revisions. A summary, quoted text, old approval or message from a different task
-never grants permission.
+the thread. Duet can start a ship, relay feedback and steer revisions. It can also give
+any approval below by quoting Pete, under the rules in “Pete decides” in Ship's SKILL.md.
+A summary, old approval or message from another session never grants permission.
 
 - **/ship** starts a feature. **/ship design** starts with alternatives. **/ship
   express** keeps a small fix focused. Honor design-only, local-only and draft limits.

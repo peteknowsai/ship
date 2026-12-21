@@ -31,7 +31,8 @@ and cleans up the worktrees.
 
 Duet can start or steer any Ship mode. For example, in the HomeZero project
 send `/ship design Compare two neighborhoods. Design only. Stop after round one.`
-Keep feedback in that thread, referencing a frame by name or ID. Duet handles
+Keep feedback in that thread, referencing a frame by name or ID. Duet can approve
+for Pete, including "ship it" and "release now", by quoting his words. Duet handles
 spoken summaries. Ship keeps the full detail and ends every reply with
 **Decisions needed**, listing the options and recommendation for each open
 question, or **None**.
