@@ -61,6 +61,22 @@ On `resume`, work out where things stand from the branch, the PR, the test resul
 last decision, then carry on to the next point where he decides. Resuming never queues, lands or
 releases anything.
 
+## One more round
+
+When the build works, and before review, ask whether one more pass would make it clearly better.
+Often it wouldn't, so move on. When it would, pick the one that fits and tell Pete in a line.
+
+- **Plainer.** After an expressive build, Astra rewrites the code so it's simpler and shorter,
+  and looks and behaves the same.
+- **Faster.** Where someone sits waiting, ask for ten times faster, not a bit faster. Measure real
+  use before and after, keep the results identical, and stop at the target. Added code counts
+  against it.
+- **Words.** Neon rewrites what people read, in the product's voice. For the few lines that matter
+  most, have two models write them and pick.
+
+Review and the walkthrough come after, so they cover the final version. Whoever did the round
+can't be its only reviewer.
+
 ## The team
 
 The model in this thread drives. It owns the plan, the branch, joining up everyone's work and
@@ -74,9 +90,9 @@ like “I'm putting two Astra threads on the signup flow in the browser while I 
 
 | | Good for | Know this |
 | --- | --- | --- |
-| **Opus 5.6** | Hard or tangled code, design, joining work together | Its last version missed the most bugs in review, and 5.6 is untested, so don't make it the only reviewer |
-| **Astra 6.3** | Using the real app in a browser or on a device, as each kind of user. Planning. Review | Very wordy in review, so filter it |
-| **Neon** | Finding bugs and security holes. Reading a whole repo, long logs or video at once. Web research. Speeding up slow code. Clearly specified builds in parallel | Weakest at design and at long, open-ended builds |
+| **Opus 5.6** | Creative and expressive builds. Hard or tangled code, design, joining work together | It can build too much and writes flat copy, so have someone else tidy both. Its last version missed the most bugs in review, and 5.6 is untested, so don't make it the only reviewer |
+| **Astra 6.3** | Using the real app in a browser or on a device, as each kind of user. Planning. Review. Rewriting a finished build plainer. Long jobs with a clear finish, in persistent mode | Very wordy in review, so filter it |
+| **Neon** | Finding bugs and security holes. Reading a whole repo, long logs or video at once. Web research. Speeding up slow code. Words people read, like screens and ads. Clearly specified builds in parallel | Weakest at design and at long, open-ended builds. Writes long, in code and in copy |
 
 Astra and Neon miss different bugs, so together they make the best pair of reviewers. A small job
 is faster alone.
