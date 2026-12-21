@@ -389,7 +389,7 @@ def stale(path, seconds):
 
 
 def catch_up():
-    """Start the 6am release once if T3 slept through it. T3 itself waits for the next morning."""
+    """Start the 6am release if T3 slept through it. T3 itself waits for the next morning."""
     db = sqlite3.connect(f"file:{T3_DB}?mode=ro", uri=True, timeout=10)
     try:
         row = db.execute("select enabled, last_run_error, next_run_at, thread_id from scheduled_tasks "
@@ -399,17 +399,23 @@ def catch_up():
     if not row:
         raise LookupError("no release schedule in T3")
     enabled, error, upcoming, thread = row
-    done = ROOT / "release.json"
-    if not enabled or not (error or "").startswith("Missed") or load(done).get("before") == upcoming:
-        return
-    # Saved first: a lost answer must not start the same release twice.
-    save(done, {"before": upcoming, "started": now().isoformat()})
-    try:
-        command(str(T3), "thread", "send", thread, CATCH_UP)
-    except (OSError, subprocess.CalledProcessError):
-        done.unlink()  # T3 said no, so the next pass tries again
-        raise
-    print("release started, T3 missed 6am")
+    # T3 keeps an old "Missed" through edits and pauses, so it only counts when the run that was
+    # due at the last pass has gone by. Saved last, so a failure is tried again.
+    state = ROOT / "release.json"
+    due = load(state).get("next")
+    if enabled and due and older(due, 0):
+        if not upcoming or older(upcoming, 0):
+            return  # T3 hasn't dealt with it yet
+        if (error or "").startswith("Missed"):
+            found = json.loads(command(str(T3), "thread", "show", thread, "--json"))["thread"]
+            if found["pendingRequestCount"]:
+                raise RuntimeError("the release thread is waiting for an answer")
+            # shortcut: anything in that thread since the missed time counts as today's release.
+            # Read its runs instead if other work ever happens there.
+            if dt.datetime.fromisoformat(found["updatedAt"]) < dt.datetime.fromisoformat(due):
+                command(str(T3), "thread", "send", thread, CATCH_UP)
+                print("release started, T3 missed", due)
+    save(state, {"next": upcoming if enabled else None})
 
 
 def run(connect):
@@ -422,8 +428,8 @@ def run(connect):
     except Exception as exc:
         print("queue", type(exc).__name__, exc, file=sys.stderr)
         results, seen = {"queue": "unavailable"}, dict(known)
-    # Not in a pass that merged, so main's build can finish first.
-    if not any(status.startswith("merged ") for status in results.values()):
+    # Not while GitHub is out of reach, or in a pass that merged, so main's build can finish first.
+    if "queue" not in results and not any(s.startswith(("merged ", NO_ANSWER)) for s in results.values()):
         try:
             catch_up()
         except Exception as exc:

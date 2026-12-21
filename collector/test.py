@@ -31,6 +31,10 @@ def reviews(*states):
     return {"nodes": [{"state": s} for s in states], "pageInfo": {"hasNextPage": False}}
 
 
+def hours(n):
+    return (c.now() + dt.timedelta(hours=n)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def label(*names):
     return {"nodes": [{"name": n} for n in names], "pageInfo": {"hasNextPage": False}}
 
@@ -94,13 +98,34 @@ class Collector(unittest.TestCase):
         self.schedule(error=None)
 
     def schedule(self, error="Missed a scheduled run because the server was not running at that time.",
-                 enabled=1, upcoming="2026-12-22T14:00:00.000Z"):
+                 enabled=1, upcoming=23):
         with sqlite3.connect(self.home / "t3.sqlite") as db:
             db.execute("drop table if exists scheduled_tasks")
             db.execute("create table scheduled_tasks (task_id, enabled, last_run_error, next_run_at, thread_id)")
             db.execute("insert into scheduled_tasks values (?,?,?,?,?)",
-                       (c.TRAIN, enabled, error, upcoming, "thread:train"))
+                       (c.TRAIN, enabled, error, hours(upcoming) if enabled else None, "thread:train"))
         db.close()
+
+    def t3(self, active=-24, questions=0, fails=None):
+        """T3's command line. `sent` holds the messages it took."""
+        self.sent = []
+
+        def command(*args):
+            self.assertEqual(args[:2], (str(c.T3), "thread"))
+            if args[2] == "show":
+                return json.dumps({"thread": {"updatedAt": hours(active), "pendingRequestCount": questions}})
+            self.sent.append(args[2:])
+            if fails:
+                raise fails
+        patch = mock.patch.object(c, "command", command)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def due(self, when=-1):
+        c.save(c.ROOT / "release.json", {"next": hours(when)})
+
+    def idle(self):
+        return c.run(lambda: Fake(pr(), queue=()))
 
     def queued(self):
         c.save(c.receipt(7), {"head": HEAD, "time": c.now().isoformat()})
@@ -304,41 +329,63 @@ class Collector(unittest.TestCase):
         self.assertIn("NOT RUNNING", c.enqueue(Fake(pr()), 7, HEAD))
 
     def test_a_missed_release_starts_once(self):
-        with mock.patch.object(c, "command") as t3:
-            for quiet in ({"error": None}, {"error": "Claude API rate limit reached."}, {"enabled": 0}):
-                self.schedule(**quiet)
-                c.run(lambda: Fake(pr(), queue=()))
-            t3.assert_not_called()
-            self.schedule()
-            for _ in range(2):
-                self.assertEqual(c.run(lambda: Fake(pr(), queue=())), {})
-            t3.assert_called_once_with(str(c.T3), "thread", "send", "thread:train", c.CATCH_UP)
-            self.schedule(upcoming="2026-12-23T14:00:00.000Z")
-            c.run(lambda: Fake(pr(), queue=()))
-            self.assertEqual(t3.call_count, 2)
+        self.t3()
+        self.schedule(upcoming=-1)  # awake again, T3 hasn't noticed yet
+        self.idle()
+        self.assertEqual(self.sent, [])
+        self.schedule()
+        for _ in range(3):
+            self.assertEqual(self.idle(), {})
+        self.assertEqual(self.sent, [("send", "thread:train", c.CATCH_UP)])
+        self.due()  # the next morning is missed too
+        self.idle()
+        self.assertEqual(len(self.sent), 2)
 
-    def test_a_missed_release_waits_for_the_pass_after_a_merge(self):
+    def test_only_a_missed_release_starts(self):
+        self.t3()
+        for quiet in ({"error": None}, {"error": "Claude API rate limit reached."}, {"enabled": 0}):
+            self.due()
+            self.schedule(**quiet)
+            self.idle()
+        # T3 keeps the old "Missed". Editing, or pausing and starting again, is not a new miss.
+        self.schedule(enabled=0)
+        self.idle()
+        for upcoming in (23, 22):
+            self.schedule(upcoming=upcoming)
+            self.idle()
+        self.assertEqual(self.sent, [])
+
+    def test_a_release_already_under_way_is_not_started_again(self):
+        self.t3(active=-0.5)
+        self.due()
+        self.schedule()
+        self.idle()
+        self.assertEqual(self.sent, [])
+
+    def test_a_missed_release_waits_for_github_and_for_a_merge_to_settle(self):
+        self.t3()
         self.queued()
+        self.due()
         self.schedule()
-        with mock.patch.object(c, "command") as t3:
-            c.run(lambda: Fake(pr()))
-            t3.assert_not_called()
-            c.run(lambda: Fake(pr(), queue=()))
-            t3.assert_called_once()
+        c.run(mock.Mock(side_effect=OSError))
+        c.run(lambda: Fake(pr()))
+        self.assertEqual(self.sent, [])
+        self.idle()
+        self.assertEqual(len(self.sent), 1)
 
-    def test_a_release_that_will_not_start_is_retried_then_reported(self):
-        self.schedule()
-        with mock.patch.object(c, "command", side_effect=subprocess.CalledProcessError(1, "t3")) as t3:
-            for _ in range(3):
-                self.assertEqual(c.run(lambda: Fake(pr(), queue=())), {"release": "catch-up failed"})
-            self.assertEqual(t3.call_count, 3)
-        self.assertEqual(self.told, ["HomeZero release: catch-up failed"])
-        # No answer may still have started it, so that one is not sent again.
-        self.schedule(upcoming="2026-12-23T14:00:00.000Z")
-        with mock.patch.object(c, "command", side_effect=subprocess.TimeoutExpired("t3", 30)) as t3:
-            for _ in range(2):
-                c.run(lambda: Fake(pr(), queue=()))
-            t3.assert_called_once()
+    def test_a_release_that_will_not_start_is_retried_and_reported(self):
+        for broken in ({"questions": 1}, {"fails": subprocess.CalledProcessError(1, "t3")},
+                       {"fails": subprocess.TimeoutExpired("t3", 30)}):
+            with self.subTest(broken):
+                self.told.clear()
+                (c.ROOT / "status.json").unlink(missing_ok=True)
+                self.t3(**broken)
+                self.due()
+                self.schedule()
+                for _ in range(3):
+                    self.assertEqual(self.idle(), {"release": "catch-up failed"})
+                self.assertEqual(self.told, ["HomeZero release: catch-up failed"])
+                self.assertEqual(len(self.sent), 0 if "questions" in broken else 3)
 
     def test_queue_and_hold(self):
         c.enqueue(Fake(pr()), 7, HEAD)
