@@ -3,8 +3,8 @@
 
   share.py publish <key> <file>      bundle the page, upload it, copy the link; prints JSON
   share.py republish <key> <file>    publish again only if <key> was shared before, never
-                                     touching the clipboard; never fails, since show.sh runs
-                                     it in the background after every redraw
+                                     touching the clipboard; never fails, so a redraw can run
+                                     it in the background
   share.py status|stop|copy <key>    is it shared, take it down, copy the link again
   share.py host                      Chrome's native messaging host com.pete.ship.share:
                                      one framed request on stdin, one framed answer on stdout
@@ -221,7 +221,7 @@ def links():
 
 @contextlib.contextmanager
 def locked():
-    """One read-modify-write of links.json at a time, across the host, the CLI and show.sh."""
+    """One read-modify-write of links.json at a time, across the host and the CLI."""
     os.makedirs(home(), exist_ok=True)
     with open(os.path.join(home(), 'links.lock'), 'w') as f:
         fcntl.flock(f, fcntl.LOCK_EX)

@@ -16,6 +16,7 @@ inputs. Isolate accounts and test data. Use an authorized session or the repo's
   [design output](design-output.md) from the actual build, including express work.
   For requested browser work in T3 use its preview tools.
   For simulator or emulator work use the host's device tools and the branch build.
+  For a Mac app borrow the clean Mac, as in [mac](mac.md).
   Record the trigger and result. A screenshot of the destination alone misses a
   broken path into it.
 - **API, CLI or state.** Drive the real caller and inspect its output and durable

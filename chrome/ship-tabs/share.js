@@ -138,7 +138,7 @@ function mount(cfg) {
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && status());
 
   render();
-  // show.sh republishes in the background after opening a redraw, so an early status
+  // A redraw can republish in the background, so an early status
   // can predate the upload: ask again twice.
   status(); setTimeout(status, 5000); setTimeout(status, 20000);
 }

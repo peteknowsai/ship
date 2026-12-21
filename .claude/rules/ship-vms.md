@@ -2,7 +2,7 @@
 paths:
   - "menubar/**"
   - "plugins/ship/skills/pipeline/scripts/mac-vm.sh"
-  - "plugins/ship/skills/verify/reference/mac.md"
+  - "codex/ship/references/mac.md"
 ---
 
 # ship-vms — the Mac VMs in the menu bar
