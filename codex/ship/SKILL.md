@@ -61,22 +61,21 @@ On `resume`, work out where things stand from the branch, the PR, the test resul
 last decision, then carry on to the next point where he decides. Resuming never queues, lands or
 releases anything.
 
-## One more round
+## Rinses
 
-When the build works, and before review, ask whether one more pass would make it clearly better.
-Often it wouldn't, so move on. When it would, pick the one that fits and tell Pete in a line.
+Ways to make finished work better. Use one when it would clearly help, skip it when it wouldn't,
+and make up your own.
 
-- **Plainer.** After an expressive build, Astra rewrites the code so it's simpler and shorter,
-  and looks and behaves the same.
-- **Faster.** Where someone sits waiting, ask for ten times faster, not a bit faster. Measure real
-  use before and after and keep the results identical. Stop at the target, or sooner if the next
-  gain isn't worth the code it adds. Astra in persistent mode tends to keep the code small. Neon
-  goes further and writes more.
-- **Words.** Neon takes a pass at what people read, and the product's voice decides what stays. For
-  headlines, emails and the lines that matter most, have two models write them and pick.
+- **Faster.** Where someone sits waiting, Neon goes for ten times faster. Measure before and after at
+  the size it really runs, and keep the results identical.
+- **Plainer.** Astra makes the code shorter and simpler. It looks and behaves the same, and stays
+  fast. This goes last, because speed work leaves long code behind.
+- **Words.** Neon takes a pass at what people read. For headlines, emails and the lines that matter
+  most, have two models write them and pick.
 
-Review and the walkthrough come after, so they cover the final version. Whoever did the round wrote
-part of it, so they don't count as a reviewer.
+Rinse a single change before its review, so Pete approves the final version. Rinse a whole area
+from `main` right after a release, as its own PR, never on the way out the door. Whoever rinsed
+doesn't count as a reviewer. Tell Pete in a line.
 
 ## The team
 
@@ -91,8 +90,8 @@ like “I'm putting two Astra threads on the signup flow in the browser while I 
 
 | | Good for | Know this |
 | --- | --- | --- |
-| **Opus 5.6** | Creative and expressive builds. Hard or tangled code, design, joining work together | It can build too much and write flat copy, which the extra round is there to fix. Its last version missed the most bugs in review, and 5.6 is untested, so don't make it the only reviewer |
-| **Astra 6.3** | Using the real app in a browser or on a device, as each kind of user. Planning. Review. Rewriting a finished build plainer. Long jobs with a clear finish, like speeding up slow code, in persistent mode | Very wordy in review, so filter it |
+| **Opus 5.6** | Creative and expressive builds. Hard or tangled code, design, joining work together | It can build too much and write flat copy, which a rinse can fix. Its last version missed the most bugs in review, and 5.6 is untested, so don't make it the only reviewer |
+| **Astra 6.3** | Using the real app in a browser or on a device, as each kind of user. Planning. Review. Rewriting a finished build plainer. Long jobs with a clear finish, in persistent mode | Very wordy in review, so filter it |
 | **Neon** | Finding bugs and security holes. Reading a whole repo, long logs or video at once. Web research. Speeding up slow code. Words people read, like screens and ads. Clearly specified builds in parallel | Weakest at design and at long, open-ended builds. Writes long, in code and in copy |
 
 Astra and Neon miss different bugs, so together they make the best pair of reviewers. A small job

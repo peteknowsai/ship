@@ -20,7 +20,7 @@ Use it when the finish line can be checked, like a speed target or a list of fai
 that line in the brief, with a time limit, the files it may touch and “stop when you get there”.
 Stop one early with `task_cancel`.
 
-A brief for a round of speed work also needs the command that measures it, a check that the
+A speed brief also needs the command that measures it, a check that the
 results haven't changed, and a ban on editing either one. Check the answer yourself on inputs the
 helper never saw.
 
@@ -75,10 +75,12 @@ tests predate Opus 5.6 and used 5.5. Vendor numbers are marked.
 - Neon and Astra found 104 of the 130 bugs between them.
 - On a very small page, one model working alone took half as long as the same model leading two.
 
-**The speed round**
-- Our own test, one small task and one run each, with a target of 100 times faster. Both passed
-  hidden answers. Astra persistent got about 130 times in 1 minute, going from 28 lines to 54.
-  Neon at high got about 590 times in 3 minutes, and needed 243 lines. Astra's is the one to keep.
+**Speed, then plainer**
+- Our own test, one small task and one run each, all checked on hidden answers. The original was 28
+  lines. Neon at high got about 590 times faster in 243 lines. Astra then cut that to 34 lines and it
+  was still about 480 times faster. Astra persistent on its own got about 130 times in 54 lines.
+- Size matters. On a list 12 times longer, Neon's long version was about 18 times faster than the
+  short one, so test at the size it really runs before cutting.
 - Bold targets pay off where a better method exists. In [a small test](https://tabishapps.com/blog/claude-code-prompts-100x-faster)
   asking for 100 times got 186 against 15. On code that was already decent it got 3.3 against 2.2,
   for 3.5 times the wait and 2 to 4 times the code.
