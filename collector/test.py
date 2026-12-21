@@ -5,6 +5,7 @@ import datetime as dt
 import io
 import json
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -85,10 +86,21 @@ class Collector(unittest.TestCase):
                 self.told.append(text)
             return self.delivers
         for target, value in (("ROOT", self.home / "state"), ("notify", notify), ("reconcile", lambda: []),
+                              ("T3_DB", self.home / "t3.sqlite"),
                               ("advise", mock.Mock(side_effect=AssertionError("asked the model")))):
             patch = mock.patch.object(c, target, value)
             patch.start()
             self.addCleanup(patch.stop)
+        self.schedule(error=None)
+
+    def schedule(self, error="Missed a scheduled run because the server was not running at that time.",
+                 enabled=1, upcoming="2026-12-22T14:00:00.000Z"):
+        with sqlite3.connect(self.home / "t3.sqlite") as db:
+            db.execute("drop table if exists scheduled_tasks")
+            db.execute("create table scheduled_tasks (task_id, enabled, last_run_error, next_run_at, thread_id)")
+            db.execute("insert into scheduled_tasks values (?,?,?,?,?)",
+                       (c.TRAIN, enabled, error, upcoming, "thread:train"))
+        db.close()
 
     def queued(self):
         c.save(c.receipt(7), {"head": HEAD, "time": c.now().isoformat()})
@@ -290,6 +302,43 @@ class Collector(unittest.TestCase):
         self.assertNotIn("NOT RUNNING", c.enqueue(Fake(pr()), 7, HEAD))
         self.later(2)
         self.assertIn("NOT RUNNING", c.enqueue(Fake(pr()), 7, HEAD))
+
+    def test_a_missed_release_starts_once(self):
+        with mock.patch.object(c, "command") as t3:
+            for quiet in ({"error": None}, {"error": "Claude API rate limit reached."}, {"enabled": 0}):
+                self.schedule(**quiet)
+                c.run(lambda: Fake(pr(), queue=()))
+            t3.assert_not_called()
+            self.schedule()
+            for _ in range(2):
+                self.assertEqual(c.run(lambda: Fake(pr(), queue=())), {})
+            t3.assert_called_once_with(str(c.T3), "thread", "send", "thread:train", c.CATCH_UP)
+            self.schedule(upcoming="2026-12-23T14:00:00.000Z")
+            c.run(lambda: Fake(pr(), queue=()))
+            self.assertEqual(t3.call_count, 2)
+
+    def test_a_missed_release_waits_for_the_pass_after_a_merge(self):
+        self.queued()
+        self.schedule()
+        with mock.patch.object(c, "command") as t3:
+            c.run(lambda: Fake(pr()))
+            t3.assert_not_called()
+            c.run(lambda: Fake(pr(), queue=()))
+            t3.assert_called_once()
+
+    def test_a_release_that_will_not_start_is_retried_then_reported(self):
+        self.schedule()
+        with mock.patch.object(c, "command", side_effect=subprocess.CalledProcessError(1, "t3")) as t3:
+            for _ in range(3):
+                self.assertEqual(c.run(lambda: Fake(pr(), queue=())), {"release": "catch-up failed"})
+            self.assertEqual(t3.call_count, 3)
+        self.assertEqual(self.told, ["HomeZero release: catch-up failed"])
+        # No answer may still have started it, so that one is not sent again.
+        self.schedule(upcoming="2026-12-23T14:00:00.000Z")
+        with mock.patch.object(c, "command", side_effect=subprocess.TimeoutExpired("t3", 30)) as t3:
+            for _ in range(2):
+                c.run(lambda: Fake(pr(), queue=()))
+            t3.assert_called_once()
 
     def test_queue_and_hold(self):
         c.enqueue(Fake(pr()), 7, HEAD)
