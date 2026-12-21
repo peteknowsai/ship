@@ -1,0 +1,1 @@
+../../../plugins/ship/skills/pipeline/reference/commands.md

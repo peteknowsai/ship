@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Build, verify, and land a product change in a git repo. Use for feature and fix requests, including /ship design for a storyboard or /ship express for a small change. Skip questions, research, and review alone.
+description: Build and verify a change, then queue an approved draft. Handle Ship follow-ups like “build it”, “show me”, “ship it”, “hold” and “resume” in an active Ship thread. Use for feature and fix requests, including /ship design for a storyboard or /ship express for a small change. Skip questions, research, and review alone.
 ---
 
 # Ship
@@ -27,14 +27,19 @@ the thread. Iterate from spoken feedback through Duet. Keep approval limits inta
 
 ## Read the request
 
+Read [Ship commands](references/commands.md) at kickoff and on follow-ups.
+Match the active feature before acting on a short command. The default endpoint
+is a tested draft when publishing is authorized, otherwise a verified local change.
+“Ship it” on a collector repo queues the approved head. Never promote it yourself.
+
 In T3 Code, `/ship` from the skills menu and `$ship` select this skill. Read the first
 word **after** the skill mention, including when the mention is already a chip.
 
 - `design` always starts [the storyboard workshop](references/design.md), even for one
-  small change. Wait for Pete to lock it before building. Ask for “go” on a plan
+  small change. Wait for “build it” before implementation. Ask about the plan
   only for a remaining product decision or setup only Pete can do.
 - `express` skips the spec, plan and cards. Reproduce, edit, check the diff, prove
-  the behavior and land within scope. Keep small fixes in this session.
+  the behavior and stop at the requested endpoint. Keep small fixes in this session.
 - Otherwise choose express for a fully understood, localized edit. For shared code
   or multiple moving parts, plan and build autonomously. Use the workshop for a new
   surface, a consequential product choice, ambiguous scope or a money path.
@@ -123,12 +128,12 @@ A scoped run that selects zero tests leaves the change untested.
   work ends at a local patch, remove this run's marker and stop there.
 - Before integration follow [landing](references/repo.md#landing). Honor the repo's
   land command, the requested endpoint and existing authorization. Wait for
-  “merge main” on money paths, irreversible effects or a requested trial, subject
+  explicit approval on money paths, irreversible effects or a requested trial, subject
   to the trial exception in the landing guide. Design approval, a relay and green
   CI cannot authorize a merge. Respect separate release instructions.
 
 At a decision, give Pete the artifact, the choice, your recommendation and what
-it changes. Use `gate:1` for design, `gate:2` for plan, `gate:test` for “merge main”
+it changes. Use `gate:1` for design, `gate:2` for plan, `gate:test` for integration approval
 and `gate:input` for a blocker. Resume the active stage on his answer. Report
 what changed, how you proved it, the actual landing state, links and any remaining
 risk. Include the branch and worktree for unfinished work.

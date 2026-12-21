@@ -34,7 +34,7 @@ its subcommand. Only provision resources within the task's authorization.
 
 1. Check the actual effects of merging, including `live:` and `deploy:`. If Pete
    asked to try it or landing touches money or irreversible state, show the
-   verified result and wait for “merge main” in this conversation unless already
+   verified result and wait for explicit approval of this action in this conversation unless already
    approved for this scope. Respect an explicit `land: auto` waiver for reversible
    trial checks on a non-deploying repo. Money always needs approval. Honor
    `release:` only on its own release instruction.
@@ -42,7 +42,10 @@ its subcommand. Only provision resources within the task's authorization.
    integrate according to the repo's policy, resolve conflicts and repeat affected
    review and QA. Rerun full gates on a changed integrated tree. Never land an
    unreviewed replacement head. If the effects changed, revisit approval.
-3. Mark `land` once authorized. A repo's landing script owns integration, including
+3. **Collector first.** At the tested draft wait for “ship it”. In a collector
+   repo follow [Ship commands](commands.md), then stop at confirmed queue handoff.
+   Skip all direct merge, release and post-merge steps here. In other repos
+   mark `land` once authorized. A repo's landing script owns integration, including
    when it merges the PR itself. Run it from the required checkout on the pushed
    head. Never follow it with a second merge. With `land: direct`, rebase, recheck
    and fast-forward the target without a PR. Otherwise use the repo's PR flow

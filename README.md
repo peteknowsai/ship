@@ -12,7 +12,7 @@ skills menu, then add the request. The `$` menu works even with slash-menu skill
 | Request | What happens |
 | --- | --- |
 | `$ship express Fix the typo on the receipt` | Make the small change and verify it directly. |
-| `$ship design Let people reschedule a booking` | Show the whole flow as HTML frames and wait for design lock. Ask for “go” if a product decision remains. |
+| `$ship design Let people reschedule a booking` | Show the whole flow as HTML frames and wait for design lock. Say “build it” to approve the design. |
 | `$ship Retry failed imports without duplicating rows` | Choose the scope of planning, implement, review and prove the result. |
 
 The [Codex skill](codex/ship/SKILL.md) uses the active session and reasoning effort.
@@ -25,6 +25,15 @@ leaves cleanup to T3. When a local thread needs a fresh branch, Ship hands the
 same thread to a T3 worktree and resumes there. Uncommitted files stay behind.
 For an existing change, resume its thread or use **New thread in this worktree**.
 T3 runs its own setup actions. Ship in T3 requires no Worktrunk installation.
+
+### From kickoff to release
+
+**Build it** approves the design. **Show me** presents a preview. **Ship it**
+queues the tested version on HomeZero. The daily release checks the merged
+changes before production. **Release now** requests that separate process early.
+**Hold**, **resume**, **status** and **scrap it** work on the current feature.
+See [commands and approval limits](codex/ship/references/commands.md) and
+[collector setup and recovery](collector/README.md).
 
 ### Working through Claude Duet
 
