@@ -1,6 +1,6 @@
 # Ship
 
-The Codex skill for Astra 6.3 lives in `codex/ship/`. Its templates and helpers link
+The T3 Code skill lives in `codex/ship/`. Its templates and helpers link
 to the pipeline's originals. Keep its entry point independent of Claude hooks and
 model routing. The local Codex install links to the checkout, so the cache deploy
 below applies only to Claude Code.
@@ -23,15 +23,15 @@ Most scripts under `plugins/ship/skills/pipeline/scripts/` and `plugins/ship/hoo
 for it in the header first: a script without one takes the flag as an ordinary argument
 (`share-host.sh` then waits on stdin, `gate-notify.sh` can send a notification). The rest:
 `node chrome/ship-tabs/test.mjs`,
-`node share/worker/test.mjs`, `bash plugins/ship/statusline-test.sh`,
+`node share/worker/test.mjs`, `python3 collector/test.py`, `bash plugins/ship/statusline-test.sh`,
 `claude plugin test plugins/ship` and `~/.local/bin/ship-vms --selftest`.
 
 ## Side systems
 
-Four systems ride along with the plugin, each with notes in `.claude/rules/`. A rule loads by
+Five systems ride along with the plugin, each with notes in `.claude/rules/`. A rule loads by
 itself only for a file inside the session's own working directory. The maintainer session
 sits in main and edits worktrees by path, so none loads for it: Read the system's rule
-before the first edit to one of its files. Pete's Mac runs all four from this main checkout,
+before the first edit to one of its files. Pete's Mac runs all five from this main checkout,
 so a worktree edit is live only once it merges and main pulls, plus the step its line names.
 
 - **ship-tabs**, `.claude/rules/ship-tabs.md`: the Chrome extension in `chrome/ship-tabs/`
@@ -47,6 +47,10 @@ so a worktree edit is live only once it merges and main pulls, plus the step its
   `mac-vm.sh`. A script change is live on the next click, a Swift change only after `bash
   menubar/install.sh` from main. Never run `mac-vm.sh view`; Pete's own VM, `pete-mac`, is
   driven only through his `my-mac` skill.
+- **Collector**, `.claude/rules/collector.md`: `collector/`, the launchd job that merges
+  HomeZero PRs Pete approved, with no AI in the loop. A script change is live on the pull, a
+  plist change after `bash collector/install.sh` from main. Never run `collect --apply` by hand
+  to test it: that is a real merge.
 - **Status line and gate buttons**, `.claude/rules/status-line.md`:
   `plugins/ship/statusline.sh`, and the mod in `plugins/ship/hooks/` that draws the gate
   buttons. Both read the stage marker `stage.sh` and `route.py` write. The status line is

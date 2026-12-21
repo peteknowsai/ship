@@ -1,7 +1,7 @@
 # Ship
 
 Take a product change from idea through implementation, review, verification and landing.
-Ship runs in **T3 Code with Codex** and in **Claude Code**. Both use the same storyboard,
+Ship runs in **T3 Code** and in standalone **Claude Code**. Both use the same storyboard,
 plan and review templates and the target repo's own checks and landing rules.
 
 ## T3 Code with Astra 6.3

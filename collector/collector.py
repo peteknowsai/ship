@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 import urllib.request
 
@@ -16,6 +15,11 @@ ROOT = Path.home() / ".ship" / "collector"
 REPO = "peteknowsai/hz"
 READY = "ready-to-ship"
 CI = "Workers Builds: homezero-site-ci"
+NO_CI = "missing HomeZero CI"
+# Normal on the way to a merge. Anything else is a problem Pete hears about.
+WAITING = {"checks pending", NO_CI, "missing or incomplete checks", "merge blocked or pending",
+           "state changed during checks", "updating from main"}
+STUCK = 2 * 3600
 PR_FIELDS = """
   number state isDraft baseRefName baseRefOid headRefName headRefOid
   headRepository { nameWithOwner } mergeable mergeStateStatus reviewDecision
@@ -101,7 +105,7 @@ def eligibility(p, head):
     return None
 
 
-def check(p, head):
+def check(p, head, docs=False):
     reason = eligibility(p, head)
     if reason:
         return reason
@@ -128,8 +132,8 @@ def check(p, head):
             return "check not green"
         elif run["name"] == CI and (run["checkSuite"]["app"] or {}).get("slug") == "cloudflare-workers-and-pages":
             verified = True
-    if not verified:
-        return "missing HomeZero CI"
+    if not verified and not docs:
+        return NO_CI
     if p["mergeable"] != "MERGEABLE" or p["mergeStateStatus"] != "CLEAN":
         return "merge blocked or pending"
     return None
@@ -184,23 +188,61 @@ def receipt(number):
     return ROOT / "approvals" / f"{number}.json"
 
 
+def docs_only(git, number):
+    """HomeZero's CI skips these paths, so its check never appears on such a PR."""
+    files = git.api(f"/pulls/{number}/files?per_page=100")
+    names = [n for f in files for n in (f["filename"], f.get("previous_filename")) if n]
+    return 0 < len(files) < 100 and all(
+        n.endswith(".md") or n.startswith("homezero/docs/") for n in names)
+
+
+def our_update(git, pr, saved):
+    """The new head is only GitHub's clean merge of main into the approved head."""
+    if not saved.get("updating"):
+        return False
+    c = git.api("/commits/" + pr["headRefOid"])
+    parents = [x["sha"] for x in c["parents"]]
+    return (len(parents) == 2 and parents[0] == saved["head"]
+            and (c["committer"] or {}).get("login") == "web-flow"
+            and c["commit"]["verification"]["verified"] is True
+            and git.api(f"/compare/{parents[1]}...main?per_page=1")["status"] in ("ahead", "identical"))
+
+
 def process(git, number, apply):
     path = receipt(number)
-    head = json.loads(path.read_text())["head"] if path.exists() else None
+    saved = json.loads(path.read_text()) if path.exists() else {}
     pr = git.read(number)
+    if saved and pr["headRefOid"] != saved["head"] and our_update(git, pr, saved):
+        saved = {"head": pr["headRefOid"], "time": now().isoformat()}
+        if apply:
+            save(path, saved)
+    head = saved.get("head")
     reason = check(pr, head)
+    docs = reason == NO_CI and docs_only(git, number)
+    if docs:
+        reason = check(pr, head, docs)
     if reason:
         if apply and reason == "remote CI failure":
             return reason + ". Advisory only: " + triage(pr)
+        waited = saved and now() - dt.datetime.fromisoformat(saved["time"])
+        if reason in WAITING and waited and waited.total_seconds() > STUCK:
+            return "stuck: " + reason
         return reason
     base = pr["baseRefOid"]
     compare = git.api(f"/compare/{base}...{head}?per_page=1")
-    if compare["status"] != "ahead" or compare["behind_by"] != 0:
-        return "needs rebase and new approval"
+    if compare["behind_by"]:
+        if apply:
+            # Flag first: a crash after the call must still recognise GitHub's merge commit.
+            save(path, {"head": head, "time": now().isoformat(), "updating": True})
+            git.api(f"/pulls/{number}/update-branch", {"expected_head_sha": head}, "PUT")
+        return "updating from main"
+    if compare["status"] != "ahead":
+        return "nothing to merge"
     if not apply:
         return "would merge"
     final = git.read(number)
-    if check(final, head) or final["baseRefOid"] != base or final["headRefName"] != pr["headRefName"]:
+    if (check(final, head, docs) or final["baseRefOid"] != base
+            or final["headRefName"] != pr["headRefName"]):
         return "state changed during checks"
     merged = git.api(f"/pulls/{number}/merge", {"sha": head, "merge_method": "squash"}, "PUT")
     if merged.get("merged") is not True or not merged.get("sha"):
@@ -222,18 +264,17 @@ def collect(git, apply):
     return results
 
 
-def approval(git, action, number, head):
-    path = receipt(number)
-    if action == "hold":
-        if path.exists() and json.loads(path.read_text())["head"] != head:
-            raise ValueError("different approved head")
-        path.unlink(missing_ok=True)
-        return "Local approval withdrawn. Remove ready-to-ship and verify the PR state."
+def hold(number):
+    receipt(number).unlink(missing_ok=True)
+    return "Approval withdrawn. Remove ready-to-ship and check the PR did not already merge."
+
+
+def approve(git, number, head):
     p = git.read(number)
     reason = eligibility(p, head)
     if reason:
         raise ValueError(reason)
-    save(path, {"head": head, "time": now().isoformat()})
+    save(receipt(number), {"head": head, "time": now().isoformat()})
     return f"Queued {REPO}#{number} at {head}"
 
 
@@ -254,7 +295,7 @@ def reconcile():
                 path = Path(fields["worktree"])
                 registered.add(path)
                 branch = fields.get("branch", "").removeprefix("refs/heads/")
-                if branch.startswith(("local/", "chore/run-pr-collector", "chore/daily-release-train")):
+                if branch.startswith(("local/", "chore/daily-release-train")):
                     continue
                 if not path.is_dir() or "prunable" in fields:
                     findings.append(f"Missing checkout: {path}")
@@ -290,16 +331,54 @@ def reconcile():
     return findings
 
 
-def run(git):
-    report = ROOT / "status.json"
+def notify(text):
+    script = 'on run argv\ndisplay notification (item 1 of argv) with title "Ship collector"\nend run'
     try:
-        results = collect(git, True)
+        command("osascript", "-e", script, text)
+    except (OSError, subprocess.SubprocessError):
+        pass  # status.json still holds it
+
+
+def fast_forward():
+    """Keep Pete's HomeZero checkout current, only when that loses nothing."""
+    git = ("git", "-C", str(Path.home() / "Projects/hz"))
+    try:
+        if (command(*git, "branch", "--show-current") == "main"
+                and not command(*git, "status", "--porcelain", "--untracked-files=no")):
+            command(*git, "fetch", "--quiet", "origin")
+            command(*git, "merge", "--quiet", "--ff-only", "origin/main")
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def load(path):
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def run(connect):
+    report = ROOT / "status.json"
+    before = load(report)
+    try:
+        results = {str(n): status for n, status in collect(connect(), True).items()}
     except Exception as exc:
         results = {"queue": f"unavailable ({type(exc).__name__})"}
-    save(report, {"checked": now().isoformat(), "results": results})
+    if any(status.startswith("merged ") for status in results.values()):
+        fast_forward()
+    problems = {n: s for n, s in results.items() if s not in WAITING and not s.startswith("merged ")}
+    told = {n: s for n, s in before.get("told", {}).items() if problems.get(n) == s}
+    for n, status in problems.items():
+        # Twice in a row, so a dropped connection stays quiet.
+        if told.get(n) != status and before.get("results", {}).get(n) == status:
+            notify(("HomeZero queue " if n == "queue" else f"HomeZero PR {n}: ") + status)
+            told[n] = status
+    save(report, {"checked": now().isoformat(), "results": results, "told": told})
     audit = ROOT / "worktrees.json"
     if not audit.exists() or now().timestamp() - audit.stat().st_mtime >= 86400:
-        save(audit, {"checked": now().isoformat(), "review": reconcile()})
+        findings = reconcile()
+        new = set(findings) - set(load(audit).get("review", []))
+        save(audit, {"checked": now().isoformat(), "review": findings})
+        if new:
+            notify(f"{len(new)} more leftover worktrees to look at. Ask Ship for status.")
     return results
 
 
@@ -325,22 +404,19 @@ def main():
         print(json.dumps(reconcile(), indent=2))
         return
     with (ROOT/"lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if args.action in ("queue", "hold"):
-            if not args.number or args.number < 1 or not re.fullmatch("[0-9a-f]{40}", args.head or ""):
-                parser.error("expected PR number and full reviewed commit SHA")
-            print(approval(None if args.action=="hold" else GitHub(), args.action, args.number, args.head))
-        elif args.apply:
-            try:
-                results = run(GitHub())
-            except Exception as exc:
-                save(ROOT/"error.json", {"checked":now().isoformat(),"error":type(exc).__name__})
-                raise
-            (ROOT/"error.json").unlink(missing_ok=True)
+        # An approval waits its turn. A second collector leaves.
+        editing = args.action in ("queue", "hold")
+        fcntl.flock(lock, fcntl.LOCK_EX | (0 if editing else fcntl.LOCK_NB))
+        if editing:
+            if not args.number or args.number < 1:
+                parser.error("expected a PR number")
+            if args.action == "queue" and not re.fullmatch("[0-9a-f]{40}", args.head or ""):
+                parser.error("expected the full reviewed commit SHA")
+            print(hold(args.number) if args.action == "hold" else approve(GitHub(), args.number, args.head))
+        else:
+            results = run(GitHub) if args.apply else collect(GitHub(), False)
             if results:
                 print(json.dumps(results))
-        else:
-            print(json.dumps(collect(GitHub(), False)))
 
 
 if __name__ == "__main__":

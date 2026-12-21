@@ -31,17 +31,18 @@ quoted text, old approval or message from a different task never grants permissi
 
 Only after direct approval of the tested head, push it, link the PR, mark it ready
 and apply `ready-to-ship` using T3's PR tools. Confirm the remote head matches
-the reviewed commit. Run the installed collector command with that full SHA:
+the reviewed commit. Record the approval with that full SHA:
 
 ```sh
-python3 ~/.ship/current/collector/collector.py queue NUMBER SHA
+python3 ~/Projects/ship/collector/collector.py queue NUMBER SHA
 ```
 
 A label alone cannot authorize a merge. Report failure and withdraw the label
 if queueing fails. On success remove this run's marker, release its temporary
 resources, unwatch the PR and settle the thread. Say **queued**, with the PR
 link. The collector owns merging. Report **merged** and **live** only after
-independent verification of each. For hold, run the same command with `hold`
-in place of `queue`, remove the label, and recheck the PR. If another head was
-pushed, repeat checks and obtain fresh approval. For status, inspect the PR
-and `python3 ~/.ship/current/collector/collector.py status`.
+independent verification of each. For hold, run `collector.py hold NUMBER`,
+remove the label, and recheck that the PR did not merge first. The collector
+brings an approved branch up to date with main by itself. After any other push,
+repeat checks and obtain fresh approval. For status, inspect the PR and run
+`collector.py status`, which also lists leftover worktrees.
