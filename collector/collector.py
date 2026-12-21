@@ -18,6 +18,7 @@ READY = "ready-to-ship"
 CI = "Workers Builds: homezero-site-ci"
 NO_CI = "missing HomeZero CI"
 # Normal on the way to a merge. Anything else is a problem Pete hears about.
+NO_ANSWER = "no answer to the merge, it may have landed"
 WAITING = {"checks pending", NO_CI, "missing or incomplete checks", "merge blocked or pending",
            "state changed during checks", "updating from main", "waiting for the merge ahead"}
 STUCK = 2 * 3600
@@ -202,8 +203,15 @@ def outside_ci(files):
     names = [n for f in files for n in (f["filename"], f.get("previous_filename")) if n]
     # GitHub lists at most 300 files.
     return 0 < len(files) < 300 and all(
-        n.endswith(".md") or n.startswith("homezero/docs/")
-        or not n.startswith(("homezero/", ".github/")) for n in names)
+        not n.startswith(".github/") and (n.endswith(".md") or n.startswith("homezero/docs/")
+                                          or not n.startswith("homezero/")) for n in names)
+
+
+def retire(pr, path):
+    """Closed, back to draft or unlabelled: a later relabel needs a new approval."""
+    if (pr["state"] != "OPEN" or pr["isDraft"]
+            or READY not in {item["name"].lower() for item in pr["labels"]["nodes"]}):
+        path.unlink(missing_ok=True)
 
 
 def process(git, number, apply):
@@ -211,6 +219,8 @@ def process(git, number, apply):
     saved = json.loads(path.read_text()) if path.exists() else {}
     head = saved.get("head")
     pr = git.read(number)
+    if apply:
+        retire(pr, path)
     base = pr["baseRefOid"]
     reason, no_ci = check(pr, head), False
     if reason in (None, NO_CI):
@@ -236,12 +246,18 @@ def process(git, number, apply):
     if not apply:
         return "would merge"
     final = git.read(number)
+    retire(final, path)
     if (check(final, head, no_ci) or final["baseRefOid"] != base
             or final["headRefName"] != pr["headRefName"]):
         return "state changed during checks"
     # shortcut: GitHub checks only the commit from here, so a hold label or a new base branch set
     # in this last instant is missed. Needs branch rules on GitHub if anyone but Pete can do that.
-    merged = git.api(f"/pulls/{number}/merge", {"sha": head, "merge_method": "squash"}, "PUT")
+    try:
+        merged = git.api(f"/pulls/{number}/merge", {"sha": head, "merge_method": "squash"}, "PUT")
+    except OSError as exc:
+        if getattr(exc, "code", 500) < 500:
+            raise  # GitHub said no
+        return NO_ANSWER
     if merged.get("merged") is not True or not merged.get("sha"):
         return "merge refused"
     path.unlink()
@@ -250,13 +266,10 @@ def process(git, number, apply):
 
 def collect(git, apply):
     queue, results = git.queued(), {}
-    if apply:
-        # Closed, back to draft or unlabelled: a later relabel needs a new approval.
-        for path in (ROOT / "approvals").glob("*.json"):
-            if path.stem not in map(str, queue):
-                path.unlink()
-    for number in queue:
-        if any(status.startswith("merged ") for status in results.values()):
+    # The list can lag, so an approved PR missing from it is read before its approval ends.
+    approved = sorted(int(path.stem) for path in (ROOT / "approvals").glob("*.json"))
+    for number in queue + [n for n in approved if n not in queue]:
+        if any(status.startswith(("merged ", NO_ANSWER)) for status in results.values()):
             results[number] = "waiting for the merge ahead"  # it needs the new base
             continue
         try:
@@ -277,12 +290,12 @@ def approve(git, number, head):
     reason = eligibility(p, head)
     if reason:
         raise ValueError(reason)
-    save(receipt(number), {"head": head, "time": now().isoformat()})
     report = ROOT / "status.json"
     status = load(report)
     for part in ("results", "seen"):  # a new approval reports its problems afresh
         status.get(part, {}).pop(str(number), None)
     save(report, status)
+    save(receipt(number), {"head": head, "time": now().isoformat()})  # last, so an error means not queued
     warning = "\nNOT RUNNING: no pass in the last hour, so nothing will merge. See collector/README.md."
     return f"Queued {REPO}#{number} at {head}" + (warning if stale(report, 3600) else "")
 
@@ -384,11 +397,11 @@ def run(connect):
         # A problem twice in a row, so a dropped connection stays quiet. Or anything still
         # unmerged after two hours, however often its reason changed.
         lasting = status not in WAITING and last.get(n) == status
-        late = not item["told"] and older(item["since"], STUCK)
+        late = "stuck" not in item["told"] and older(item["since"], STUCK)
         if status not in item["told"] and (lasting or late):
             name = "HomeZero queue" if n == "queue" else f"HomeZero PR {n}"
             if notify(f"{name}: {'stuck, ' if late else ''}{status}"):
-                item["told"].append(status)
+                item["told"] += [status, "stuck"] if late else [status]
     save(report, {"checked": now().isoformat(), "results": results, "seen": seen})
     audit = ROOT / "worktrees.json"
     if stale(audit, 86400):

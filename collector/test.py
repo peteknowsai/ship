@@ -2,12 +2,14 @@
 """The collector against a fake GitHub. No network, no real approvals."""
 import copy
 import datetime as dt
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest import mock
 
 sys.dont_write_bytecode = True
@@ -151,7 +153,7 @@ class Collector(unittest.TestCase):
         docs = pr(runs=[GUARD])
         files = ["AGENTS.md", "homezero/docs/a.html", ".gitignore", ".claude/skills"]
         self.assertTrue(c.process(Fake(docs, files=files), 7, True).startswith("merged"))
-        for files in (["AGENTS.md", ".github/workflows/promote.yml"], [], ["homezero/mac/a.swift"],
+        for files in (["AGENTS.md", ".github/workflows/promote.yml"], [".github/a.md"], [], ["homezero/mac/a.swift"],
                       [{"filename": "a.md", "previous_filename": "homezero/app.ts"}], ["a.md"] * 300):
             self.approved()
             self.assertEqual(c.process(Fake(docs, files=files), 7, True), c.NO_CI)
@@ -188,15 +190,34 @@ class Collector(unittest.TestCase):
 
     def test_leaving_the_queue_ends_the_approval(self):
         self.approved()
-        c.collect(Fake(pr(), queue=()), False)
+        for gone in (pr(isDraft=True), {**pr(), "state": "CLOSED"}, pr(labels=label())):
+            for reads, queue in (([gone], ()), ([gone], (7,)), ([pr(), gone], (7,))):
+                self.approved()
+                c.collect(Fake(*reads, queue=queue), False)
+                self.assertTrue(c.receipt(7).exists())
+                c.collect(Fake(*reads, queue=queue), True)
+                self.assertEqual(c.collect(Fake(pr()), True), {7: "missing local approval"})
+
+    def test_a_lagging_list_does_not_end_an_approval(self):
+        self.approved()
+        self.assertEqual(c.collect(Fake(pr(state="PENDING"), queue=()), True), {7: "checks pending"})
         self.assertTrue(c.receipt(7).exists())
-        c.collect(Fake(pr(), queue=()), True)
-        self.assertEqual(c.collect(Fake(pr()), True), {7: "missing local approval"})
 
     def test_one_merge_per_pass(self):
         self.approved()
         self.assertEqual(c.collect(Fake(pr(), queue=(7, 8)), True),
                          {7: "merged " + MERGED, 8: "waiting for the merge ahead"})
+
+    def test_an_unanswered_merge_ends_the_pass(self):
+        refused = urllib.error.HTTPError("", 405, "", {}, io.BytesIO())
+        for error, first, second in ((OSError("timed out"), c.NO_ANSWER, "waiting for the merge ahead"),
+                                     (refused, "check or merge failed", "head changed since approval")):
+            self.approved()
+            git = Fake(pr(), queue=(7, 8))
+            diff = git.api(f"/compare/{BASE}...{HEAD}?per_page=1")
+            git.api = mock.Mock(side_effect=[diff, error])
+            c.save(c.receipt(8), {"head": MERGED})
+            self.assertEqual(c.collect(git, True), {7: first, 8: second})
 
     def test_state_moving_mid_check_stops_the_merge(self):
         for second in (pr(baseRefOid=NEW), pr(head=NEW), pr(state="PENDING")):
@@ -231,6 +252,15 @@ class Collector(unittest.TestCase):
         for data in waits[1:] + waits:  # the reason keeps changing
             c.run(lambda: Fake(data))
         self.assertEqual(self.told, ["HomeZero PR 7: stuck, " + c.NO_CI])
+
+    def test_an_earlier_problem_does_not_hide_a_long_wait(self):
+        self.approved()
+        for _ in range(2):
+            c.run(lambda: Fake(pr(mergeable="CONFLICTING")))
+        self.later(3)
+        for _ in range(2):
+            c.run(lambda: Fake(pr(state="PENDING")))
+        self.assertEqual(self.told, ["HomeZero PR 7: needs rebase", "HomeZero PR 7: stuck, checks pending"])
 
     def test_an_undelivered_notification_is_tried_again(self):
         self.approved()

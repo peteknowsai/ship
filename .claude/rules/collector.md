@@ -20,8 +20,8 @@ and recovery.
   `homezero/`. CI skips more than that (`homezero/tools/ci/README.md` in hz), such as
   `homezero/mac/`, but those hold real code with no check, so a person merges them. So is
   `.github/`, which holds the release workflow.
-- **Leaving the queue ends the approval.** A PR closed, unlabelled or back in draft at a pass
-  loses its receipt.
+- **Leaving the queue ends the approval.** A PR read as closed, unlabelled or back in draft loses
+  its receipt. Missing from the queue list alone isn't enough, since that list can lag.
 - **Every status is told, waiting or stuck.** A problem two passes in a row, or anything not
   merged after two hours. A new kind of wait belongs in `WAITING`.
 - **One gap is accepted.** GitHub's merge call checks the commit, not the labels or the target
