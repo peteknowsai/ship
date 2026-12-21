@@ -25,9 +25,9 @@ permission.
 - **Ship it** clears a waiting draft to merge, at the version Pete saw. It covers what
   you told him merging would do or what you couldn't prove, never a failed check or
   anything you didn't tell him. Through Duet it covers spending money, messaging people
-  or deleting data only if his quoted words name that action. A clean update from main keeps it. A resolved conflict
-  or any other new change needs a fresh one. Then queue it on a collector repo, or merge
-  it the repo's own way.
+  or deleting data only if his quoted words name that action. A clean update from main
+  keeps it. A resolved conflict or any other new change needs a fresh one. Then queue it
+  on a collector repo, or merge it the repo's own way.
 - **Release now** is separate. Require explicit production authorization and
   release checks. Promote only the exact tested commit. Stop on a failed check.
 
