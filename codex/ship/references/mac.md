@@ -9,8 +9,8 @@ app launches with `open -g` so it never takes his screen.
 
 A step that needs the app's own screens (a click, a field, what a window shows) runs in a
 borrowed Mac VM, a clean headless Mac with none of his logins, apps or permission grants.
-`scripts/mac-vm.sh` in the pipeline skill runs it, unsandboxed, from the ship's worktree,
-which holds the slot:
+`~/Projects/ship/plugins/ship/skills/pipeline/scripts/mac-vm.sh` runs it, unsandboxed, from
+the ship's worktree, which holds the slot:
 
 1. `borrow --wait` as a background Bash call: it first waits up to 20 minutes for the load
    to fall under the core count (`wait-load.sh`), then up to 8 for a slot, past the tool's
@@ -54,7 +54,7 @@ global rule (`open -g -n -a <app> --args --no-startup-window --use-mock-keychain
 --load-extension=<dir>`), never his Chrome.
 
 A rig a run had to build (CEL-198 built a relaunch script and a live-test fixture, and it
-found six real bugs) goes into the checks skill by verify §5, so the next run starts from it.
+found six real bugs) goes into the repo's checks skill, so the next run starts from it.
 
 **Check the lock before a step that captures the Mac's screen**: `ioreg -n Root -d1 | grep -q
 '"CGSSessionScreenIsLocked"=Yes'` means locked, and a capture then hangs (CEL-198's

@@ -1,7 +1,6 @@
-// What a ship tab is. Pages ship opens through pipeline/scripts/show.sh carry a
-// `#ship=<repo>/<slug>/<kind>[&done][&raise]` tag (`raise`: Pete pressed a gate button for it,
-// so it stays the tab he sees); a ship doc opened any other way (an older
-// session's bare `open`, a click in Finder) is read from its path instead, and so is a
+// What a ship tab is. A page can carry a `#ship=<repo>/<slug>/<kind>[&done][&raise]` tag
+// (`raise`: it stays the tab he sees), as ~/.claude/hooks/quiet-open.sh gives localhost pages;
+// a ship doc opened without one is read from its path instead, and so is a
 // page any agent writes for Pete, and a claude.ai Artifact. Anything else (Pete's own
 // tabs) gets null and is left alone.
 function shipTag(href) {

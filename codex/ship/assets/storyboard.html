@@ -1,1 +1,272 @@
-../../../plugins/ship/skills/pipeline/reference/storyboard.html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🎨 {{SLUG}} · storyboard r{{ROUND}}</title>
+<!--
+  Ship GATE 1 template. Write to specs/designs/YYYY-MM-DD-<slug>.html in the docs home
+  and show it as references/design.md says. The page is an
+  artboard board, the way a design tool lays out a page: every screen and state is its own
+  artboard at its real size, side by side, scaled together. Not a prototype: no "try it"
+  app up top, no click-through between artboards, no essay sections.
+
+  Laying it out:
+    - The rows tell the whole flow: the screen the person comes from, every step of the
+      new part, the screen they land on. A screen that doesn't change is drawn as it is
+      with data-same, which greys its code.
+    - A .flow is one row, read left to right in story order (arrows are drawn for you):
+      empty → typing → loading → results → error → done. Draw every state the feature
+      passes through as its own artboard; more, smaller frames beat a few tall ones.
+    - A .flow.options row holds sibling directions for one open call, no arrows.
+    - Every artboard's data-mount is its code: row letter, then place (A1, A2, B1…;
+      options rows get a letter too). The script draws it as the tag and the #A3 anchor.
+      Codes are kept for good: never reuse a killed frame's code; a new frame takes its
+      row's next number. Pete answers by code, so A3 must mean one frame forever.
+    - Artboards keep true device sizes in data-w / data-h (phone 390×844, desktop
+      1280×800) so a phone sits beside a desktop at the same scale.
+
+  Authoring an artboard:
+    <template data-frame="A1" data-w="390" data-h="844">
+      <link rel="stylesheet" href="../../web/public/grok-shipped.css">   (the product's own sheet, relative to THIS file)
+      …the screen's markup, in the product's own classes and tokens…
+    </template>
+  The script mounts each template into its own iframe, so the product's sheet styles the
+  frame and nothing else, :root tokens resolve, and a hover, an open menu or a tab inside
+  one frame works. Clicking an artboard's name opens it alone at full size.
+  Round N: set data-round on <body> and the round in <title>, redraw in place, delete
+  frames Pete killed (never grey them out). Questions are grilling's, at most three
+  a round: the forks whose answer most changes what Pete gets, Q1, Q2…, each drawn as a
+  .flow.options row with your pick marked and worded so "yes" takes it, the question right
+  under its frames. Answered ones go; new ones continue the numbers. They are the ones a
+  designer would bring, never a recommendation dressed as a question. Every other open call
+  you make yourself and list in "Calls I made" at the foot, coded C1, C2…, a line each: what
+  you chose and what the other way was, so Pete can overrule one by its code. Mirror the questions, options and picks
+  in the reply's final Decisions needed list. Describe every frame in the thread.
+
+  The rest of the contract:
+    - The product's sheet: a repo that ships one links it by relative path from the docs
+      home (cells: the three grok sheets under web/public/); anything else inlines the
+      tokens it uses.
+    - Where the product's sheet doesn't decide, the model's own defaults are out: a cream
+      or off-white page, an italic accent word in a headline, pill-shaped buttons. The
+      craft floor already bans numbered section labels and monospace as costume; the
+      codes are the board's labels around the frames, never inside one, so that ban is
+      about the product's own screens.
+    - Captions: one line under each artboard saying what is new in it.
+    - For the record: one collapsed block at the foot holding recon, consults, the reuse
+      audit and surface liveness. Never above a frame.
+    - No TL;DR, no research sections, no scope contract, no plan: the page is the
+      artboards. A storyboard that reads as a document has failed.
+    - It is a local HTML file in Pete's browser, never a Claude artifact (Pete, 2026-10-08).
+-->
+<style>
+  :root{--canvas:#e8e8ea;--ink:#1d1d1f;--mut:#6e6e73;--line:#d2d2d7;--accent:#0a66d8;--gap:56px;--pad:40px}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--canvas);color:var(--ink);
+    font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  .bar{position:sticky;top:0;left:0;z-index:2;display:flex;justify-content:space-between;align-items:center;
+    gap:16px;padding:10px var(--pad);background:#fff;border-bottom:1px solid var(--line)}
+  .bar b{font-size:15px}
+  .bar .mut{color:var(--mut);margin-left:8px}
+  .zoom{display:flex;align-items:center;gap:4px;color:var(--mut);font-variant-numeric:tabular-nums}
+  .zoom button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 10px;cursor:pointer}
+  .zoom span{min-width:44px;text-align:center}
+
+  .board{padding:28px var(--pad) 8px;min-width:100%}
+  .flow{margin:0 0 44px}
+  .flow h2{font-size:13px;font-weight:600;color:var(--mut);margin:0 0 12px}
+  .boards{display:flex;flex-wrap:wrap;gap:36px var(--gap);align-items:flex-start}
+  figure.ab{margin:0;position:relative;flex:none}
+  .flow:not(.options) figure.ab + figure.ab::before{content:"→";position:absolute;left:calc(var(--gap) / -2 - 8px);
+    top:calc(var(--stage-h, 200px) / 2 + 22px);color:var(--mut);font-size:18px}
+  figure.ab .name{display:block;font-size:12px;color:var(--mut);margin:0 0 6px;cursor:zoom-in;white-space:nowrap}
+  figure.ab .name:hover{color:var(--accent)}
+  .tag{display:inline-block;font-weight:700;color:#fff;background:var(--ink);border-radius:4px;padding:0 6px;margin-right:6px;font-variant-numeric:tabular-nums}
+  [data-same] .tag{background:var(--mut)}
+  figure.ab:target .stage{outline:3px solid var(--accent);outline-offset:4px}
+  figure.ab .stage{overflow:hidden;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08),0 6px 20px rgba(0,0,0,.08)}
+  figure.ab iframe{display:block;border:0;transform-origin:0 0;background:#fff}
+  figure.ab .cap{margin:8px 0 0;font-size:13px;color:var(--ink)}
+
+  .notes{padding:0 var(--pad) 64px;max-width:880px}
+  .q{background:#fff;border-radius:10px;padding:12px 16px;margin:14px 0 0;max-width:880px}
+  .q p{margin:0}
+  .q .on{color:var(--mut);font-size:13px}
+  .q .pick{display:block;margin-top:4px;color:var(--mut);font-size:13px}
+  .q .pick b{color:var(--ink)}
+  details{margin-top:24px;color:var(--mut);font-size:13px}
+  summary{cursor:pointer}
+  dialog{border:0;padding:0;background:transparent;max-width:none;max-height:none}
+  dialog::backdrop{background:rgba(20,20,22,.72)}
+  dialog .name{color:#fff;font-size:13px;margin:0 0 8px}
+  dialog .box{overflow:hidden;background:#fff;border-radius:6px}
+  dialog iframe{display:block;border:0;transform-origin:0 0}
+  .peek{position:fixed;inset:0;margin:auto;z-index:3;pointer-events:none;overflow:hidden;background:#fff;
+    border-radius:6px;box-shadow:0 12px 48px rgba(0,0,0,.35)}
+  .peek iframe{display:block;border:0;transform-origin:0 0}
+</style>
+</head>
+<body data-round="1">
+<header class="bar">
+  <div><b>{{FEATURE_TITLE}}</b><span class="mut">storyboard · round <span data-round-no>1</span> · {{BRANCH}}</span></div>
+  <div class="zoom"><button data-z="out" title="Zoom out (-)">−</button><button data-z="fit" title="Fit (1)">Fit</button>
+    <span data-z-label>100%</span><button data-z="in" title="Zoom in (+)">+</button><button data-z="full" title="Actual size (0)">1:1</button></div>
+</header>
+
+<main class="board">
+  <!-- ONE .flow PER STORY, artboards in the order a person meets them, from the screen
+       they come from to the one they land on. Name each artboard for the state it shows;
+       caption it with what is new in it. data-mount is the frame's code. -->
+  <section class="flow">
+    <h2>A · {{FLOW_1_NAME}}</h2>
+    <div class="boards">
+      <figure class="ab" data-mount="A1" data-same>
+        <span class="name">{{WHERE_THEY_COME_FROM}}</span><div class="stage"></div>
+        <p class="cap">Unchanged. {{HOW_THEY_GET_IN}}</p>
+      </figure>
+      <figure class="ab" data-mount="A2">
+        <span class="name">{{FRAME_2_STATE}}</span><div class="stage"></div>
+        <p class="cap">{{FRAME_2_WHAT_IS_NEW}}</p>
+      </figure>
+      <figure class="ab" data-mount="A3">
+        <span class="name">{{FRAME_3_STATE}}</span><div class="stage"></div>
+        <p class="cap">{{FRAME_3_WHAT_IS_NEW}}</p>
+      </figure>
+    </div>
+  </section>
+
+  <!-- A question, drawn: sibling directions of one screen, no arrows, the question under them.
+       At most three of these a round. "yes" takes every pick; Pete answers the rest by number. -->
+  <section class="flow options">
+    <h2>B · {{OPEN_CALL}} · pick one</h2>
+    <div class="boards">
+      <figure class="ab" data-mount="B1">
+        <span class="name">{{OPTION_1_NAME}}</span><div class="stage"></div>
+        <p class="cap">{{OPTION_1_WHAT_IS_DIFFERENT}}</p>
+      </figure>
+      <figure class="ab" data-mount="B2">
+        <span class="name">{{OPTION_2_NAME}}</span><div class="stage"></div>
+        <p class="cap">{{OPTION_2_WHAT_IS_DIFFERENT}}</p>
+      </figure>
+    </div>
+    <div class="q"><p><span class="tag">Q1</span>{{QUESTION_1}} <span class="on">· B1, B2</span></p><span class="pick">I'd pick: <b>{{PICK_1}}</b></span></div>
+  </section>
+</main>
+
+<section class="notes">
+  <!-- The calls ship made instead of asking. Drop when none. -->
+  <details>
+    <summary>Calls I made</summary>
+    <ul>
+      <li><b>C1</b> {{CALL_1_WHAT_I_CHOSE}}, not {{CALL_1_THE_OTHER_WAY}}</li>
+    </ul>
+  </details>
+  <details>
+    <summary>For the record</summary>
+    <ul>
+      <li>{{RECON_FINDING}}</li>
+      <li>{{REUSE_AUDIT_RESULT}}</li>
+      <li>{{SURFACE_LIVENESS}}</li>
+      <li>{{EXPERT_CONSULT_IF_ANY}}</li>
+    </ul>
+  </details>
+</section>
+<dialog></dialog>
+
+<!-- ============ ARTBOARDS ============ one <template> per artboard, mounted above -->
+<template data-frame="A1" data-w="390" data-h="844">
+  <link rel="stylesheet" href="{{PRODUCT_STYLESHEET_RELATIVE_PATH}}">
+  <style>html,body{margin:0;height:100%}</style>
+  {{FRAME_1_MARKUP}}
+</template>
+
+<script>
+// Mount every <template data-frame> into the artboard that names it, all at one zoom.
+(function () {
+  const templates = new Map([...document.querySelectorAll('template[data-frame]')].map((t) => [t.dataset.frame, t]));
+  const base = location.href.split('#')[0];
+  const frame = (t) => {
+    const f = document.createElement('iframe');
+    f.width = Number(t.dataset.w || 1280); f.height = Number(t.dataset.h || 800); f.title = t.dataset.frame;
+    f.srcdoc = '<!doctype html><html><head><meta charset="utf-8"><base href="' + base + '"></head><body>' + t.innerHTML + '</body></html>';
+    return f;
+  };
+  const boards = [];
+  for (const fig of document.querySelectorAll('figure.ab[data-mount]')) {
+    // The code is the frame's tag and anchor, so "A3" in chat, in the plan and on the page is one name.
+    const code = fig.dataset.mount, tag = document.createElement('span');
+    tag.className = 'tag'; tag.textContent = code;
+    fig.id = code; fig.querySelector('.name').prepend(tag);
+    const t = templates.get(code);
+    if (!t) continue;
+    const f = frame(t);
+    fig.querySelector('.stage').append(f);
+    boards.push({ fig, f, w: +f.width, h: +f.height });
+    fig.querySelector('.name').addEventListener('click', () => enlarge(t, fig.querySelector('.name').textContent));
+    // Point at a frame for a beat and a full-size copy floats over the board; move off and it goes
+    // (Pete, 2026-10-28: "scroll over them and for them to become bigger").
+    const stage = fig.querySelector('.stage');
+    let timer, peek;
+    stage.addEventListener('mouseenter', () => {
+      timer = setTimeout(() => { peek = sized(t, 'peek'); document.body.append(peek); }, 250);
+    });
+    stage.addEventListener('mouseleave', () => { clearTimeout(timer); peek?.remove(); peek = null; });
+  }
+
+  // Full size, alone, scaled down only if the screen is smaller. Esc or a click outside closes.
+  const dlg = document.querySelector('dialog');
+  function sized(t, cls) {
+    const f = frame(t), w = +f.width, h = +f.height, s = Math.min(1, (innerWidth - 80) / w, (innerHeight - 100) / h);
+    f.style.transform = 'scale(' + s + ')';
+    const box = document.createElement('div');
+    box.className = cls; box.style.width = w * s + 'px'; box.style.height = h * s + 'px';
+    box.append(f);
+    return box;
+  }
+  function enlarge(t, name) {
+    const box = sized(t, 'box');
+    const label = document.createElement('p');
+    label.className = 'name'; label.textContent = name;
+    dlg.replaceChildren(label, box); dlg.showModal();
+  }
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+
+  let z = 1;
+  const zLabel = document.querySelector('[data-z-label]');
+  function zoom(v) {
+    z = Math.max(0.1, Math.min(1, v));
+    for (const b of boards) {
+      b.f.style.transform = 'scale(' + z + ')';
+      const st = b.fig.querySelector('.stage');
+      st.style.width = b.w * z + 'px'; st.style.height = b.h * z + 'px';
+      b.fig.style.width = Math.max(b.w * z, 160) + 'px';
+      b.fig.style.setProperty('--stage-h', b.h * z + 'px');
+    }
+    zLabel.textContent = Math.round(z * 100) + '%';
+  }
+  // Fit = readable, not one line: the tallest frame fills the window's height and the widest its
+  // width, and rows wrap. Fitting a whole row on one line opened a 7-phone flow too small to read
+  // (Pete, 2026-10-28: "I have to zoom in every time").
+  function fit() {
+    if (!boards.length) return zoom(1);
+    const h = Math.max(...boards.map((b) => b.h)), w = Math.max(...boards.map((b) => b.w));
+    zoom(Math.max(0.3, Math.min(1, (innerHeight - 200) / h, (innerWidth - 80) / w)));
+  }
+  const act = { in: () => zoom(z + 0.1), out: () => zoom(z - 0.1), fit, full: () => zoom(1) };
+  document.querySelector('.zoom').addEventListener('click', (e) => act[e.target.dataset.z]?.());
+  addEventListener('keydown', (e) => {
+    const k = { '+': 'in', '=': 'in', '-': 'out', '1': 'fit', '0': 'full' }[e.key];
+    if (k && !e.metaKey && !e.ctrlKey) act[k]();
+  });
+  fit();
+  // A link to one frame (storyboard.html#A3) lands on it; the ids only exist once mounted.
+  const hit = /^#[A-Z]\d+$/.test(location.hash) && document.getElementById(location.hash.slice(1));
+  if (hit) hit.scrollIntoView({ block: 'center', inline: 'center' });
+
+  const r = document.body.dataset.round, el = document.querySelector('[data-round-no]');
+  if (r && el) el.textContent = r;
+})();
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-// Ship tabs: every page ship opens (pipeline/scripts/show.sh tags it) lands in the window's
+// Ship tabs: every page rules.js reads as ship's lands in the window's
 // docs or test group, titled with what it is, without taking the tab Pete is on. A redo replaces the
 // tab it supersedes, and a ship's `done` page closes the rest of that ship's tabs.
 importScripts('rules.js');

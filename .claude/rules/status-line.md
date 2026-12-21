@@ -2,11 +2,7 @@
 paths:
   - "plugins/ship/statusline.sh"
   - "plugins/ship/statusline-test.sh"
-  - "plugins/ship/hooks/**"
-  - "plugins/ship/plugin.json"
-  - "plugins/ship/skills/pipeline/scripts/stage.sh"
-  - "plugins/ship/skills/pipeline/scripts/route.py"
-  - "plugins/ship/skills/pipeline/scripts/show.sh"
+  - "codex/ship/scripts/stage.sh"
 ---
 
 # Status line
@@ -21,11 +17,3 @@ from its OAuth usage endpoint (token from the Keychain entry under `$USER`). Gra
 with a trailing `?` mean that cache is over 30 minutes old,
 so a dead token can't pass off old numbers as live. `bash plugins/ship/statusline-test.sh`
 is its check.
-
-The gate buttons are a Claude Code mod, `plugins/ship/hooks/register.ts`, loaded from
-`hooks/hooks.json`'s `modules`. It reads the marker the way statusline.sh does, and the
-last page per kind that `show.sh` keeps in `.ship-shown/`. Checks: `claude plugin test
-plugins/ship` and `show.sh --selftest`. `claude plugin validate plugins/ship` checks
-nothing here, because the manifest isn't in `.claude-plugin/`: validate a copy that has
-one to see the mod's hooks and calls. Like the skills, a merge reaches sessions only
-after the cache deploy in CLAUDE.md, and only sessions started after it.

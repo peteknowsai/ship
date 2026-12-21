@@ -4,7 +4,6 @@ paths:
   - "chrome/ship-tabs/share.js"
   - "plugins/ship/skills/pipeline/scripts/share.py"
   - "plugins/ship/skills/pipeline/scripts/share-host.sh"
-  - "plugins/ship/skills/pipeline/scripts/show.sh"
 ---
 
 # ship-share — share.peteknowsai.xyz
@@ -18,8 +17,8 @@ Three pieces:
   on `/usr/bin/python3`, 3.9, with Chrome's bare PATH) and the CLI. It packs the page and
   everything it loads from disk into one file, uploads it with the Keychain item
   `ship-share`, copies the link, and keeps doc-to-link state in
-  `~/.config/ship-share/links.json`. `show.sh` calls `share.py republish` on every card it
-  opens, so a shared doc follows its redraws; a doc never shared is left alone.
+  `~/.config/ship-share/links.json`. `share.py republish <key> <file>` updates a doc that is
+  already shared after a redraw; a doc never shared is left alone.
 - `share/worker/` is the `ship-share` Worker and R2 bucket on PKAI at
   `share.peteknowsai.xyz`. It keeps every changed upload as a version, serves the newest
   at `/<id>/<name>` and `?v=<n>` for older ones, and draws the footer with the arrows at
