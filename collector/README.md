@@ -4,7 +4,7 @@ Merges HomeZero pull requests after Pete says **ship it**. A script on his Mac, 
 minutes, with no AI unless a build is red.
 
 For each queued PR it checks that the commit is the one he approved, that HomeZero's CI
-passed on it, and that nothing conflicts. If main moved, it has GitHub merge main in, waits
+passed on it, and that nothing conflicts. If main moved, it merges main in, waits
 for CI again, then merges. One merge per pass. It never touches `release`, so nothing here
 goes live.
 
@@ -18,8 +18,9 @@ goes live.
 
 ## What Pete hears
 
-A Mac notification, once per problem, after it shows up on two passes in a row. Waiting on
-CI is quiet for two hours.
+A Mac notification, once per problem, after it shows up on two passes in a row. Anything
+still not merged after two hours says so once, as `stuck`. `queue` warns if the script has
+stopped running.
 
 | Status | What to do |
 | --- | --- |
@@ -27,8 +28,9 @@ CI is quiet for two hours.
 | `head changed since approval` | Someone pushed after approval. Review, then "ship it" again |
 | `missing local approval` | Labelled but never approved here. Run `queue`, or remove the label |
 | `remote CI failure` | Rerun a flaky build and it merges by itself. Otherwise fix it |
-| `stuck: missing HomeZero CI` | CI skips those files, such as the Mac app. Merge by hand |
-| `queue unavailable` | GitHub or its login. `gh auth status` |
+| `stuck, missing HomeZero CI` | CI skips those files, such as the Mac app or `.github/`. Merge by hand |
+| `check or merge failed` | GitHub refused or didn't answer. The reason is in the log |
+| `queue: unavailable` | GitHub or its login. `gh auth status` |
 
 Once a day it lists worktrees that look finished or lost. It never deletes one.
 

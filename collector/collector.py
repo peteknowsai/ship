@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import urllib.request
 
@@ -18,12 +19,13 @@ CI = "Workers Builds: homezero-site-ci"
 NO_CI = "missing HomeZero CI"
 # Normal on the way to a merge. Anything else is a problem Pete hears about.
 WAITING = {"checks pending", NO_CI, "missing or incomplete checks", "merge blocked or pending",
-           "state changed during checks", "updating from main"}
+           "state changed during checks", "updating from main", "waiting for the merge ahead"}
 STUCK = 2 * 3600
 PR_FIELDS = """
   number state isDraft baseRefName baseRefOid headRefName headRefOid
   headRepository { nameWithOwner } mergeable mergeStateStatus reviewDecision
   autoMergeRequest { enabledAt }
+  latestOpinionatedReviews(first:100) { nodes { state } pageInfo { hasNextPage } }
   labels(first:100) { nodes { name } pageInfo { hasNextPage } }
   commits(last:1) { nodes { commit { oid statusCheckRollup {
     state contexts(first:100) {
@@ -98,18 +100,21 @@ def eligibility(p, head):
         return "head changed since approval"
     if p["autoMergeRequest"]:
         return "another merge is scheduled"
-    labels = {item["name"] for item in p["labels"]["nodes"]}
+    labels = {item["name"].lower() for item in p["labels"]["nodes"]}
     if (READY not in labels or p["labels"]["pageInfo"]["hasNextPage"]
             or labels.intersection({"ci-failed", "needs-rebase", "hold", "do-not-merge"})):
         return "queue label missing or blocked"
     return None
 
 
-def check(p, head, docs=False):
+def check(p, head, no_ci=False):
     reason = eligibility(p, head)
     if reason:
         return reason
-    if p["reviewDecision"] not in (None, "APPROVED"):
+    # Without a review rule on main, reviewDecision stays null even when changes were requested.
+    reviews = p["latestOpinionatedReviews"]
+    if (p["reviewDecision"] not in (None, "APPROVED") or reviews["pageInfo"]["hasNextPage"]
+            or any(r["state"] == "CHANGES_REQUESTED" for r in reviews["nodes"])):
         return "review required"
     if p["mergeable"] == "CONFLICTING":
         return "needs rebase"
@@ -132,9 +137,9 @@ def check(p, head, docs=False):
             return "check not green"
         elif run["name"] == CI and (run["checkSuite"]["app"] or {}).get("slug") == "cloudflare-workers-and-pages":
             verified = True
-    if not verified and not docs:
+    if not verified and not no_ci:
         return NO_CI
-    if p["mergeable"] != "MERGEABLE" or p["mergeStateStatus"] != "CLEAN":
+    if p["mergeable"] != "MERGEABLE" or p["mergeStateStatus"] not in ("CLEAN", "BEHIND"):
         return "merge blocked or pending"
     return None
 
@@ -188,62 +193,54 @@ def receipt(number):
     return ROOT / "approvals" / f"{number}.json"
 
 
-def docs_only(git, number):
-    """HomeZero's CI skips these paths, so its check never appears on such a PR."""
-    files = git.api(f"/pulls/{number}/files?per_page=100")
+def outside_ci(files):
+    """HomeZero's CI never runs for these paths, so its check never appears on such a PR.
+
+    CI skips a few more inside homezero/ that hold real code. Those, and .github/ with the
+    release workflow in it, wait for a person.
+    """
     names = [n for f in files for n in (f["filename"], f.get("previous_filename")) if n]
-    return 0 < len(files) < 100 and all(
-        n.endswith(".md") or n.startswith("homezero/docs/") for n in names)
-
-
-def our_update(git, pr, saved):
-    """The new head is only GitHub's clean merge of main into the approved head."""
-    if not saved.get("updating"):
-        return False
-    c = git.api("/commits/" + pr["headRefOid"])
-    parents = [x["sha"] for x in c["parents"]]
-    return (len(parents) == 2 and parents[0] == saved["head"]
-            and (c["committer"] or {}).get("login") == "web-flow"
-            and c["commit"]["verification"]["verified"] is True
-            and git.api(f"/compare/{parents[1]}...main?per_page=1")["status"] in ("ahead", "identical"))
+    # GitHub lists at most 300 files.
+    return 0 < len(files) < 300 and all(
+        n.endswith(".md") or n.startswith("homezero/docs/")
+        or not n.startswith(("homezero/", ".github/")) for n in names)
 
 
 def process(git, number, apply):
     path = receipt(number)
     saved = json.loads(path.read_text()) if path.exists() else {}
-    pr = git.read(number)
-    if saved and pr["headRefOid"] != saved["head"] and our_update(git, pr, saved):
-        saved = {"head": pr["headRefOid"], "time": now().isoformat()}
-        if apply:
-            save(path, saved)
     head = saved.get("head")
-    reason = check(pr, head)
-    docs = reason == NO_CI and docs_only(git, number)
-    if docs:
-        reason = check(pr, head, docs)
+    pr = git.read(number)
+    base = pr["baseRefOid"]
+    reason, no_ci = check(pr, head), False
+    if reason in (None, NO_CI):
+        diff = git.api(f"/compare/{base}...{head}?per_page=1")
+        no_ci = outside_ci(diff["files"])
+        reason = check(pr, head, no_ci)
     if reason:
         if apply and reason == "remote CI failure":
             return reason + ". Advisory only: " + triage(pr)
-        waited = saved and now() - dt.datetime.fromisoformat(saved["time"])
-        if reason in WAITING and waited and waited.total_seconds() > STUCK:
-            return "stuck: " + reason
         return reason
-    base = pr["baseRefOid"]
-    compare = git.api(f"/compare/{base}...{head}?per_page=1")
-    if compare["behind_by"]:
+    if diff["behind_by"]:
         if apply:
-            # Flag first: a crash after the call must still recognise GitHub's merge commit.
-            save(path, {"head": head, "time": now().isoformat(), "updating": True})
-            git.api(f"/pulls/{number}/update-branch", {"expected_head_sha": head}, "PUT")
+            # GitHub refuses on a conflict and returns the commit it made. If the branch moved
+            # first, the parents differ, the approval stays on the old commit and this PR stops.
+            made = git.api("/merges", {"base": pr["headRefName"], "head": base,
+                                       "commit_message": f"Merge main into {pr['headRefName']}"}, "POST")
+            if [x["sha"] for x in made["parents"]] != [head, base]:
+                return "head changed since approval"
+            save(path, {**saved, "head": made["sha"]})
         return "updating from main"
-    if compare["status"] != "ahead":
+    if diff["status"] != "ahead":
         return "nothing to merge"
     if not apply:
         return "would merge"
     final = git.read(number)
-    if (check(final, head, docs) or final["baseRefOid"] != base
+    if (check(final, head, no_ci) or final["baseRefOid"] != base
             or final["headRefName"] != pr["headRefName"]):
         return "state changed during checks"
+    # shortcut: GitHub checks only the commit from here, so a hold label or a new base branch set
+    # in this last instant is missed. Needs branch rules on GitHub if anyone but Pete can do that.
     merged = git.api(f"/pulls/{number}/merge", {"sha": head, "merge_method": "squash"}, "PUT")
     if merged.get("merged") is not True or not merged.get("sha"):
         return "merge refused"
@@ -252,15 +249,21 @@ def process(git, number, apply):
 
 
 def collect(git, apply):
-    results = {}
-    for number in git.queued():
+    queue, results = git.queued(), {}
+    if apply:
+        # Closed, back to draft or unlabelled: a later relabel needs a new approval.
+        for path in (ROOT / "approvals").glob("*.json"):
+            if path.stem not in map(str, queue):
+                path.unlink()
+    for number in queue:
+        if any(status.startswith("merged ") for status in results.values()):
+            results[number] = "waiting for the merge ahead"  # it needs the new base
+            continue
         try:
-            status = process(git, number, apply)
+            results[number] = process(git, number, apply)
         except Exception as exc:
-            status = f"check or merge failed ({type(exc).__name__})"
-        results[number] = status
-        if status.startswith("merged "):
-            break  # the next head needs the new base
+            print(number, type(exc).__name__, exc, file=sys.stderr)
+            results[number] = "check or merge failed"
     return results
 
 
@@ -275,7 +278,13 @@ def approve(git, number, head):
     if reason:
         raise ValueError(reason)
     save(receipt(number), {"head": head, "time": now().isoformat()})
-    return f"Queued {REPO}#{number} at {head}"
+    report = ROOT / "status.json"
+    status = load(report)
+    for part in ("results", "seen"):  # a new approval reports its problems afresh
+        status.get(part, {}).pop(str(number), None)
+    save(report, status)
+    warning = "\nNOT RUNNING: no pass in the last hour, so nothing will merge. See collector/README.md."
+    return f"Queued {REPO}#{number} at {head}" + (warning if stale(report, 3600) else "")
 
 
 def reconcile():
@@ -335,50 +344,58 @@ def notify(text):
     script = 'on run argv\ndisplay notification (item 1 of argv) with title "Ship collector"\nend run'
     try:
         command("osascript", "-e", script, text)
-    except (OSError, subprocess.SubprocessError):
-        pass  # status.json still holds it
-
-
-def fast_forward():
-    """Keep Pete's HomeZero checkout current, only when that loses nothing."""
-    git = ("git", "-C", str(Path.home() / "Projects/hz"))
-    try:
-        if (command(*git, "branch", "--show-current") == "main"
-                and not command(*git, "status", "--porcelain", "--untracked-files=no")):
-            command(*git, "fetch", "--quiet", "origin")
-            command(*git, "merge", "--quiet", "--ff-only", "origin/main")
-    except (OSError, subprocess.SubprocessError):
-        pass
+        return True
+    except (OSError, subprocess.SubprocessError) as exc:
+        print("notification failed", type(exc).__name__, file=sys.stderr)
+        return False  # the next pass tries again
 
 
 def load(path):
-    return json.loads(path.read_text()) if path.exists() else {}
+    """A report. A damaged one starts over rather than stopping every pass."""
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def older(stamp, seconds):
+    return (now() - dt.datetime.fromisoformat(stamp)).total_seconds() > seconds
+
+
+def stale(path, seconds):
+    checked = load(path).get("checked")
+    return not checked or older(checked, seconds)
 
 
 def run(connect):
     report = ROOT / "status.json"
     before = load(report)
+    last, known = before.get("results", {}), before.get("seen", {})
     try:
         results = {str(n): status for n, status in collect(connect(), True).items()}
+        seen = {}
     except Exception as exc:
-        results = {"queue": f"unavailable ({type(exc).__name__})"}
-    if any(status.startswith("merged ") for status in results.values()):
-        fast_forward()
-    problems = {n: s for n, s in results.items() if s not in WAITING and not s.startswith("merged ")}
-    told = {n: s for n, s in before.get("told", {}).items() if problems.get(n) == s}
-    for n, status in problems.items():
-        # Twice in a row, so a dropped connection stays quiet.
-        if told.get(n) != status and before.get("results", {}).get(n) == status:
-            notify(("HomeZero queue " if n == "queue" else f"HomeZero PR {n}: ") + status)
-            told[n] = status
-    save(report, {"checked": now().isoformat(), "results": results, "told": told})
+        print("queue", type(exc).__name__, exc, file=sys.stderr)
+        results, seen = {"queue": "unavailable"}, dict(known)
+    for n, status in results.items():
+        if status.startswith("merged "):
+            continue
+        item = seen[n] = known.get(n) or {"since": now().isoformat(), "told": []}
+        # A problem twice in a row, so a dropped connection stays quiet. Or anything still
+        # unmerged after two hours, however often its reason changed.
+        lasting = status not in WAITING and last.get(n) == status
+        late = not item["told"] and older(item["since"], STUCK)
+        if status not in item["told"] and (lasting or late):
+            name = "HomeZero queue" if n == "queue" else f"HomeZero PR {n}"
+            if notify(f"{name}: {'stuck, ' if late else ''}{status}"):
+                item["told"].append(status)
+    save(report, {"checked": now().isoformat(), "results": results, "seen": seen})
     audit = ROOT / "worktrees.json"
-    if not audit.exists() or now().timestamp() - audit.stat().st_mtime >= 86400:
+    if stale(audit, 86400):
         findings = reconcile()
         new = set(findings) - set(load(audit).get("review", []))
-        save(audit, {"checked": now().isoformat(), "review": findings})
-        if new:
-            notify(f"{len(new)} more leftover worktrees to look at. Ask Ship for status.")
+        if not new or notify(f"{len(new)} new leftover worktrees to look at. Ask Ship for status."):
+            save(audit, {"checked": now().isoformat(), "review": findings})
     return results
 
 
@@ -394,8 +411,7 @@ def main():
     if args.action == "status":
         for filename in ("status.json", "worktrees.json"):
             report = ROOT / filename
-            limit = 3600 if filename == "status.json" else 90000
-            if not report.exists() or now().timestamp() - report.stat().st_mtime > limit:
+            if stale(report, 3600 if filename == "status.json" else 90000):
                 print("STALE or missing:", filename)
             if report.exists():
                 print(report.read_text())
@@ -406,7 +422,11 @@ def main():
     with (ROOT/"lock").open("a") as lock:
         # An approval waits its turn. A second collector leaves.
         editing = args.action in ("queue", "hold")
-        fcntl.flock(lock, fcntl.LOCK_EX | (0 if editing else fcntl.LOCK_NB))
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | (0 if editing else fcntl.LOCK_NB))
+        except BlockingIOError:
+            print("busy, next pass will do it", file=sys.stderr)
+            return
         if editing:
             if not args.number or args.number < 1:
                 parser.error("expected a PR number")
