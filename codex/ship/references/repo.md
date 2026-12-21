@@ -72,7 +72,8 @@ run ends, wherever Pete asked it to stop.
    integrate according to the repo's policy, repeat affected review and QA, and
    rerun full gates on the integrated tree.
 4. Mark the PR ready and the stage `land`. Merge only the exact commit you proved, by its
-   SHA. If anything else was pushed, start again at step 1. A repo's landing script owns
+   SHA. If anything else was pushed, turn the PR back to a draft, review and prove it, and
+   start again at step 1. A repo's landing script owns
    integration, including when it merges the PR itself. Run it from the required checkout
    on the pushed head. Never follow it with a second merge. With `land: direct`, rebase, recheck
    and fast-forward the target without a PR. Otherwise use the repo's PR flow
