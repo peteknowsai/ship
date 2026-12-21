@@ -262,7 +262,7 @@ def owed(worktree, main):
     all of them do; 0 once any has a copy, or where the contract's backend isn't `copy`.
     save-files-to-mac never ran `up`, and its dev server and smoke ran on shared dev until
     TEST. One copy is enough to stay quiet: cells-app copies only the pack the branch runs.
-    With no `backend:` line the default is copy only beside a convex.json (contract.md):
+    With no `backend:` line the default is copy only beside a convex.json:
     homezero has a dev deployment and none, and shares dev on purpose."""
     contract = ""
     for f in ("CLAUDE.md", "AGENTS.md"):

@@ -49,7 +49,7 @@ git_check() {  # $1: the project's JSON, $2: the production branch, $3: the bran
   if [ -z "$repo" ]; then say git ✗ "not linked to a repo: a push deploys nothing, and a plain vercel deploy lands on production"
   elif [ "$branch" != "$2" ]; then say git ✗ "production branch is '$branch', not $2"
   elif [ -n "$live" ] && [ "$live" != "$2" ]; then
-    say git ✗ "production serves $live, not $2: if $2 has never deployed here, give production the placeholder (reference/incidents.md, 'first deployment'); else vercel promote <url of the last $2 deployment that was live>"
+    say git ✗ "production serves $live, not $2: if $2 has never deployed here, give production a placeholder first (deploy a static page from a scratch dir with the database deploy key removed, then restore the key); else vercel promote <url of the last $2 deployment that was live>"
   else say git ✓ "$(jq -r '.link.org // .link.projectNamespace // ""' <<<"$1")/$repo, production = $2"; fi
 }
 if [ "${1:-}" = --selftest ]; then
