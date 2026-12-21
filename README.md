@@ -11,13 +11,15 @@ and Neon threads. The model you start with drives, and it brings in the others w
 
 | Type | What happens |
 | --- | --- |
-| `/ship Retry failed imports without duplicating rows` | Ship sizes the work, builds it, has another model review it, proves it and shows you a tested draft. |
-| `/ship express Fix the typo on the receipt` | A small fix, straight to a tested draft. |
+| `/ship Retry failed imports without duplicating rows` | Ship sizes the work, builds it, has another model review it, proves it and finishes the PR, which then merges. |
+| `/ship express Fix the typo on the receipt` | A small fix, straight to a finished PR. |
 | `/ship design Let people reschedule a booking` | Design options first. Nothing gets built until you say “build it”. |
 
 Then answer in plain words. **Build it** approves the design. **Show me** brings up a preview.
-**Ship it** lands the tested version, which on HomeZero puts it in the merge queue. **Release
-now** is separate. **Hold**, **resume**, **status** and **scrap it** work on the current feature.
+**Release now** is separate. A draft PR means not yet and a ready one means it will merge. Ship
+leaves a draft and asks if you haven't seen the design, it spends money, messages people or
+deletes data, you wanted to try it first, or something is unproven. **Ship it** releases it.
+**Hold**, **resume**, **status** and **scrap it** work on the current feature.
 See [commands and approval limits](codex/ship/references/commands.md) and
 [collector setup and recovery](collector/README.md).
 
@@ -72,7 +74,7 @@ The Claude plugin uses `/ship:pipeline`. The hooks, model routing and setup belo
   "Show" brings that page's tab to the front (the newest of the preview and localhost for "open the app"). "Lock it" and "go" send those words as if you typed them, and the buttons hide until the turn they start ends. Reactions to a storyboard round still get typed, and "merge main" never gets a button. Since a lone digit in an empty prompt presses a button, a reply that is just `2` answers the gate.
 - **Stage-aware status line.** Which ship, what phase (`designing → planning → building → reviewing → testing → landing`), ships-in-flight and how many of them wait on you (`✋ 2 wait on you · oldest 3d`), your context + weekly budget, effort level. A bold banner when the ship you're in needs you.
 - **Opus 5.5 drives; Fable 5.2 builds half the hard tasks and reads.** The main session builds in its own loop, and a Fable 5.2 subagent builds half the tasks whose heading ends `(hard)`, the ones `route.py plan` prints as `fable`. A fresh Fable 5.2 subagent reads the plan before BUILD and the branch at REVIEW, since a reader that wrote the code shares its blind spots. `scripts/route.py` keeps the ledger: each task's time and first-pass gates, filled from the clock and `route.py gate` runs, the reader's real and false finds, and the two engines side by side on hard tasks (`route.py report`).
-- **Draft PR early.** Open a draft on the first working commit when authorized. Verify it and wait for approval. A repository with a collector owns merging queued changes.
+- **Draft PR early.** Open a draft on the first working commit. A repository with a collector merges its queued changes.
 
 ### What's in the plugin
 

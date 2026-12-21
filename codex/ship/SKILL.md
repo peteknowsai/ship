@@ -14,20 +14,22 @@ done. Everything between those is your call.
 1. **The design.** For a new screen, a new flow or a real product choice, show him options
    before you build and wait for “build it”. `/ship design` always starts here, however small
    the change. See [design](references/design.md).
-2. **Risk.** Money, anything that can't be undone and anything sent to real people each need
-   his explicit OK for that action.
-3. **Landing.** Stop at a tested draft PR, show him the result and say what merging sets off.
-   “Ship it” approves landing that version, and the live deploy too if you told him merging
-   causes one. Where the repo has a merge queue, queue it and stop.
+2. **Risk.** Spending money, messaging real people and deleting data each need his explicit OK
+   for that action.
+3. **A reason not to merge.** Finished work merges by default: a draft PR means not yet, a ready
+   one means it will merge. Once a change is reviewed and proven, finish it without asking, as in
+   [landing](references/repo.md). Leave it a draft, show him and ask if he hasn't seen the design,
+   it will spend money, message people or delete data, he said he wants to try it first, or
+   something is unproven. “Ship it” releases that version.
 4. **Release.** Where going live is a separate step after merging, only on “release now”.
 
 Read [Ship commands](references/commands.md) at kickoff and on every short follow-up. It
-defines his phrases and the queue step an approved HomeZero PR needs before it can merge.
+defines his phrases and how a finished HomeZero PR joins the merge queue.
 
 An approval covers the thing he approved, at the version he saw. It comes from Pete in this
 thread: a summary, quoted text or another agent's message approves nothing. Claude Duet can pass
-on his feedback and design choices, but risk, landing and release need his own words. If he asks
-for less, like “just the design” or “local only”, stop there.
+on his feedback and design choices, but risk, “ship it” and “release now” need his own words.
+If he asks for less, like “just the design” or “local only”, stop there.
 
 Between those points keep moving. Ask when his answer would change what gets built or the risk
 he takes. Otherwise decide, say what you chose, and carry on.
@@ -35,8 +37,8 @@ he takes. Otherwise decide, say what you chose, and carry on.
 ## What must be true
 
 - **The repo's rules decide how.** Read its `AGENTS.md`, `CLAUDE.md` and ship contract first, and
-  honor `ship: no`. They never stand in for one of Pete's decisions above. Check that the work
-  hasn't already landed and that no other thread owns it.
+  honor `ship: no`. A stricter rule there wins, and none of them stands in for one of Pete's
+  decisions above. Check that the work hasn't already landed and that no other thread owns it.
 - **Its own branch, and a draft PR once coding starts**, unless he asked for local only or the
   repo lands without PRs. `main` is never committed to directly. In T3 use the thread's worktree, which T3
   creates and removes. See [repo setup](references/repo.md).
@@ -47,8 +49,8 @@ he takes. Otherwise decide, say what you chose, and carry on.
   finding in the code before you fix it.
 - **It's proven by using it.** Walk the real thing the way Pete or a customer would, and keep
   the evidence. A hidden failure or a test run that matched no tests is not a pass. See
-  [verification](references/verify.md). Only its `works` verdict can go on to landing. Otherwise
-  stop and name what's unproven.
+  [verification](references/verify.md). Only its `works` verdict finishes a change. Otherwise
+  leave the draft and name what's unproven.
 - **Every design comes as a picture and words**: a screenshot and a plain-text description,
   for options, revisions and the built screen. See [design output](references/design-output.md).
   New images come from the `agy-imagegen` skill. Send it only the references you mean to share,
@@ -58,8 +60,7 @@ he takes. Otherwise decide, say what you chose, and carry on.
   detail in the thread above it, answerable from text alone, since Claude Duet reads it to Pete.
 
 On `resume`, work out where things stand from the branch, the PR, the test results and Pete's
-last decision, then carry on to the next point where he decides. Resuming never queues, lands or
-releases anything.
+last decision, then carry on. A draft waiting for his answer still waits.
 
 ## The team
 

@@ -96,9 +96,9 @@ def eligibility(p, head):
             or (p["headRepository"] or {}).get("nameWithOwner") != REPO):
         return "wrong repository or branch"
     if not head:
-        return "missing local approval"
+        return "not queued here"
     if p["headRefOid"] != head:
-        return "head changed since approval"
+        return "head changed since it was queued"
     if p["autoMergeRequest"]:
         return "another merge is scheduled"
     labels = {item["name"].lower() for item in p["labels"]["nodes"]}
@@ -191,7 +191,7 @@ def triage(p):
 
 
 def receipt(number):
-    return ROOT / "approvals" / f"{number}.json"
+    return ROOT / "queued" / f"{number}.json"
 
 
 def outside_ci(files):
@@ -208,7 +208,7 @@ def outside_ci(files):
 
 
 def retire(pr, path):
-    """Closed, back to draft or unlabelled: a later relabel needs a new approval."""
+    """Closed, back to draft or unlabelled: a later relabel must be queued again."""
     if (pr["state"] != "OPEN" or pr["isDraft"]
             or READY not in {item["name"].lower() for item in pr["labels"]["nodes"]}):
         path.unlink(missing_ok=True)
@@ -234,11 +234,11 @@ def process(git, number, apply):
     if diff["behind_by"]:
         if apply:
             # GitHub refuses on a conflict and returns the commit it made. If the branch moved
-            # first, the parents differ, the approval stays on the old commit and this PR stops.
+            # first, the parents differ, the receipt stays on the old commit and this PR stops.
             made = git.api("/merges", {"base": pr["headRefName"], "head": base,
                                        "commit_message": f"Merge main into {pr['headRefName']}"}, "POST")
             if [x["sha"] for x in made["parents"]] != [head, base]:
-                return "head changed since approval"
+                return "head changed since it was queued"
             save(path, {**saved, "head": made["sha"]})
         return "updating from main"
     if diff["status"] != "ahead":
@@ -266,9 +266,9 @@ def process(git, number, apply):
 
 def collect(git, apply):
     queue, results = git.queued(), {}
-    # The list can lag, so an approved PR missing from it is read before its approval ends.
-    approved = sorted(int(path.stem) for path in (ROOT / "approvals").glob("*.json"))
-    for number in queue + [n for n in approved if n not in queue]:
+    # The list can lag, so a PR with a receipt that is missing from it is read before that ends.
+    known = sorted(int(path.stem) for path in (ROOT / "queued").glob("*.json"))
+    for number in queue + [n for n in known if n not in queue]:
         if any(status.startswith(("merged ", NO_ANSWER)) for status in results.values()):
             results[number] = "waiting for the merge ahead"  # it needs the new base
             continue
@@ -282,17 +282,17 @@ def collect(git, apply):
 
 def hold(number):
     receipt(number).unlink(missing_ok=True)
-    return "Approval withdrawn. Remove ready-to-ship and check the PR did not already merge."
+    return "Out of the queue. Remove ready-to-ship and check the PR did not already merge."
 
 
-def approve(git, number, head):
+def enqueue(git, number, head):
     p = git.read(number)
     reason = eligibility(p, head)
     if reason:
         raise ValueError(reason)
     report = ROOT / "status.json"
     status = load(report)
-    for part in ("results", "seen"):  # a new approval reports its problems afresh
+    for part in ("results", "seen"):  # queued again, so its problems are news again
         status.get(part, {}).pop(str(number), None)
     save(report, status)
     save(receipt(number), {"head": head, "time": now().isoformat()})  # last, so an error means not queued
@@ -433,7 +433,7 @@ def main():
         print(json.dumps(reconcile(), indent=2))
         return
     with (ROOT/"lock").open("a") as lock:
-        # An approval waits its turn. A second collector leaves.
+        # Queueing waits its turn. A second collector leaves.
         editing = args.action in ("queue", "hold")
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | (0 if editing else fcntl.LOCK_NB))
@@ -445,7 +445,7 @@ def main():
                 parser.error("expected a PR number")
             if args.action == "queue" and not re.fullmatch("[0-9a-f]{40}", args.head or ""):
                 parser.error("expected the full reviewed commit SHA")
-            print(hold(args.number) if args.action == "hold" else approve(GitHub(), args.number, args.head))
+            print(hold(args.number) if args.action == "hold" else enqueue(GitHub(), args.number, args.head))
         else:
             results = run(GitHub) if args.apply else collect(GitHub(), False)
             if results:
