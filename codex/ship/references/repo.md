@@ -5,6 +5,35 @@ base changes. Paths under `scripts/` below are relative to the installed skill.
 Run [branch-db.py](../scripts/branch-db.py) with the absolute worktree path after
 its subcommand. Only provision resources within the task's authorization.
 
+## Checkout
+
+In T3 Code, call `t3_worktree_status` before editing. Match the project, path and branch to Git
+and the task. T3 owns creation and cleanup, so never make a second checkout in the shell, switch
+the primary branch or work by path from another thread. A helper's own T3 worktree is fine.
+
+- **Attached.** Reuse this task's worktree and its actual branch, including a T3-generated name.
+  Preserve unrelated edits. If HEAD is detached, create a task branch there only if the intended
+  branch is free.
+- **Before a handoff.** Check for existing work, including untracked files, because a handoff
+  starts from a ref and leaves them behind. If it would omit needed edits, the branch is taken or
+  another task owns the checkout, find the original work, report the conflict and preserve both.
+- **Fresh branch in a local thread.** Call `t3_worktree_handoff` last in the turn. Set `branch` to
+  a fresh name and `baseRef` to the repo's designated base (default `origin/<default>` with
+  `startFromOrigin: true`, or local main and `false` without a remote). Keep setup enabled. In
+  `continuationPrompt` resume Ship with the request and approval limits. On continuation recheck
+  the attachment, base commit and setup. If the handoff fails, inspect the status and report the
+  blocker instead of retrying in a loop or creating a checkout in the shell.
+
+Outside T3 reuse the task's linked checkout, or create one from the designated base with Git.
+
+Once coding starts, push the first commit and open a draft PR against the chosen base, with T3's PR
+tools in T3. Link it and reuse it throughout. Skip this when Pete asked for local only or the
+repo lands without PRs.
+
+Where these references name a stage, set it with [stage.sh](../scripts/stage.sh)
+`<worktree> <stage>`. Pete's status line and worktree cleanup outside T3 read that marker, and the
+agents' Chrome must not be used from a worktree that has one.
+
 ## Setup
 
 - Check whether T3 started a setup action. Wait for it and verify the result

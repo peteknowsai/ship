@@ -4,7 +4,7 @@ Pin the branch, revision, uncommitted changes, app build, backend and test accou
 Use the repo's checks and the cases written before implementation. Run a small
 express case directly. For larger work, record each action, expected result,
 observation and evidence in the repo's QA format. Cover every requirement and
-locked frame, including paths that cross components. A mockup is design evidence only.
+approved frame, including paths that cross components. A mockup is design evidence only.
 
 Review and verification can share a frozen build if neither changes the other's
 inputs. Isolate accounts and test data. Use an authorized session or the repo's
@@ -12,9 +12,9 @@ inputs. Isolate accounts and test data. Use an authorized session or the repo's
 
 - **UI.** Start at a real entry point. Exercise the changed path and verify the
   visible outcome, including reload or return when state persists. Use repo browser
-  tests for routine checks. Save [design output](design-output.md) from the
-  actual build, including express work. For requested browser work in T3 use its
-  preview tools.
+  tests for routine checks. When what's on screen changes, save
+  [design output](design-output.md) from the actual build, including express work.
+  For requested browser work in T3 use its preview tools.
   For simulator or emulator work use the host's device tools and the branch build.
   Record the trigger and result. A screenshot of the destination alone misses a
   broken path into it.
@@ -38,7 +38,7 @@ Give one verdict for the requested behavior.
   then name the precise obstacle. An inaccessible app, failed login or missing
   device can't count as a pass.
 
-For non-express work, fill [review-card.html](../assets/review-card.html) in the
+For a feature, not a small fix, fill [review-card.html](../assets/review-card.html) in the
 repo's QA docs with the verdict, what changed, evidence, remaining decisions and
 actual status in `LANDING_STATUS`. Remove unused slots. Keep proof reachable after
 cleanup. Render as in [design](design.md). The card reports the outcome without

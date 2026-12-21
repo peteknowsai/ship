@@ -2,19 +2,21 @@
 
 The T3 Code skill lives in `codex/ship/`. Its templates and helpers link
 to the pipeline's originals. Keep its entry point independent of Claude hooks and
-model routing. The local Codex install links to the checkout, so the cache deploy
-below applies only to Claude Code.
+model routing.
+
+`~/.claude/skills/ship`, `~/.codex/skills/ship` and `~/.gemini/config/skills/ship` all link to
+this checkout, so `/ship` is the same skill on Claude, Astra and Neon, and an edit on `main` here
+is live for all three. The cache deploy below applies only to the Claude Code plugin.
 
 ## Claude Code plugin
 
-The Claude Code plugin behind `/launch` (marketplace `peteknowsai/ship`). Skills live in
-`plugins/ship/skills/` (`pipeline` is /launch itself, plus `verify`); the pipeline's rare
-shapes, contract keys, card rules and reader briefs sit in its `reference/`. The bare
-`/launch` slash command is a *personal* command at `~/.claude/commands/launch.md` (a thin
-dispatcher to `ship:pipeline`) — plugin commands are always namespaced `plugin:command`,
-so a command in this repo would surface as the awkward `/ship:launch`. Don't add one back.
-It was `/ship` until Claude Code 2.1.331 took that name for a built-in, which keeps a
-custom `/ship` from loading at all (2026-11-23; renamed 2026-11-28).
+The standalone Claude Code pipeline is `/ship:pipeline` (marketplace `peteknowsai/ship`). Its
+skills live in `plugins/ship/skills/` (`pipeline` and `verify`), and the pipeline's rare shapes,
+contract keys, card rules and reader briefs sit in its `reference/`. Plugin commands are always
+namespaced `plugin:command`, so don't add a bare command here. Claude Code 2.1.331 took `/ship` for
+a built-in and a custom one stopped loading, so Pete used `/launch` from 2026-11-28 to 2026-12-21.
+On 2.1.353 a custom `/ship` loads and runs with its arguments. If it stops after an update, check
+for the built-in first.
 
 ## Checks
 

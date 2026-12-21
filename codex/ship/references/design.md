@@ -33,18 +33,18 @@ away. Save the page, mark `gate:1`, show it (in T3 Code via `html_preview` then
 `html_render`), then post the descriptions and choices in the thread. A multiple-choice
 picker can mirror the final decision list. When Duet is steering, take feedback in
 the thread without requiring clicks, visual inspection or a return to a screen.
-Wait for design lock before implementation.
+Wait for “build it” before implementation.
 
 Revise in place on feedback. Keep surviving frame IDs stable, retire deleted IDs,
 advance the round and show the page again. An answer about one option settles
-only that option. An explicit lock approves all surviving frames. If Pete only
+only that option. “Build it” approves all surviving frames. If Pete only
 asked for design, finish with the approved artifact.
 
-## After lock
+## After “build it”
 
 Mark `plan`. If the remaining decisions are technical, say what will be built and
 continue. If the plan still changes the product or requires setup only Pete can do,
-show [go-card.html](../assets/go-card.html) with the choice, recommendation, locked
+show [go-card.html](../assets/go-card.html) with the choice, recommendation, approved
 storyboard, scope and risk (inline via `html_preview` then `html_render` in T3 Code),
 mark `gate:2`, and list the remaining decision in the reply. Return to
 `plan` and carry the settled choices and frame IDs into the execution plan.

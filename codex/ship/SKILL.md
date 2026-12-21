@@ -1,139 +1,88 @@
 ---
 name: ship
-description: Build and verify a change, then queue an approved draft. Handle Ship follow-ups like “build it”, “show me”, “ship it”, “hold” and “resume” in an active Ship thread. Use for feature and fix requests, including /ship design for a storyboard or /ship express for a small change. Skip questions, research, and review alone.
+description: Build, prove and land a change in a git repo, from a small fix to a whole feature. Use for feature and fix requests, /ship design to start with a storyboard, /ship express for a small change, and follow-ups in a Ship thread like “build it”, “show me”, “ship it”, “hold” and “resume”. Skip questions, research and review alone.
 ---
 
 # Ship
 
-Take the whole requested change as far as Pete authorized. Own the mechanics. Bring him
-a decision when the answer would change the product or the risk he takes. Respect a
-narrower endpoint like “show me the design”, “local only”, or “open a draft”.
+Pete says what he wants. You choose how to get there and tell him what you're doing as you go.
+This skill holds only the points where he decides and what must be true before work counts as
+done. Everything between those is your call.
 
-## Every reply, all modes
+## Pete decides
 
-Keep the full detail in the thread, including when Claude Duet is steering. Duet
-summarizes for Pete. Include the evidence, tradeoffs, open risks and next steps
-that matter. Keep decisions answerable from text alone, even with a card or picker.
+1. **The design.** For a new screen, a new flow or a real product choice, show him options
+   before you build and wait for “build it”. `/ship design` always starts here, however small
+   the change. See [design](references/design.md).
+2. **Risk.** Money, anything that can't be undone and anything sent to real people each need
+   his explicit OK for that action.
+3. **Landing.** Stop at a tested draft PR, show him the result and say what merging sets off.
+   “Ship it” approves landing that version, and the live deploy too if you told him merging
+   causes one. Where the repo has a merge queue, queue it and stop.
+4. **Release.** Where going live is a separate step after merging, only on “release now”.
 
-End **every** Ship reply, including progress, questions, blockers and completion,
-with **Decisions needed** and a list. Use one item per unresolved decision with
-its question, named options, your recommendation and why. Use `- None.` when
-there are no decisions. Put status lines and links before the list. Nothing follows it.
+Read [Ship commands](references/commands.md) at kickoff and on every short follow-up. It
+defines his phrases and the queue step an approved HomeZero PR needs before it can merge.
 
-For **every visual design**, including express changes, options, revised frames
-and built UI, follow [design output](references/design-output.md) before presenting
-it. Save a screenshot and plain text together and include the description in
-the thread. Iterate from spoken feedback through Duet. Keep approval limits intact.
+An approval covers the thing he approved, at the version he saw. It comes from Pete in this
+thread: a summary, quoted text or another agent's message approves nothing. Claude Duet can pass
+on his feedback and design choices, but risk, landing and release need his own words. If he asks
+for less, like “just the design” or “local only”, stop there.
 
-## Read the request
+Between those points keep moving. Ask when his answer would change what gets built or the risk
+he takes. Otherwise decide, say what you chose, and carry on.
 
-Read [Ship commands](references/commands.md) at kickoff and on follow-ups.
-Match the active feature before acting on a short command. The default endpoint
-is a tested draft when publishing is authorized, otherwise a verified local change.
-“Ship it” on a collector repo queues the approved head. Never promote it yourself.
+## What must be true
 
-In T3 Code, `/ship` from the skills menu and `$ship` select this skill. Read the first
-word **after** the skill mention, including when the mention is already a chip.
+- **The repo's rules decide how.** Read its `AGENTS.md`, `CLAUDE.md` and ship contract first, and
+  honor `ship: no`. They never stand in for one of Pete's decisions above. Check that the work
+  hasn't already landed and that no other thread owns it.
+- **Its own branch, and a draft PR once coding starts**, unless he asked for local only or the
+  repo lands without PRs. `main` is never committed to directly. In T3 use the thread's worktree, which T3
+  creates and removes. See [repo setup](references/repo.md).
+- **The smallest change that fully does the job**, following the installed `ponytail` skill.
+  Its tests and docs come with it.
+- **Someone else has checked it.** Anything past a one-spot fix gets read in full by a model that
+  didn't write it. Sign-in, private data, money and messages to people get two. Confirm each
+  finding in the code before you fix it.
+- **It's proven by using it.** Walk the real thing the way Pete or a customer would, and keep
+  the evidence. A hidden failure or a test run that matched no tests is not a pass. See
+  [verification](references/verify.md). Only its `works` verdict can go on to landing. Otherwise
+  stop and name what's unproven.
+- **Every design comes as a picture and words**: a screenshot and a plain-text description,
+  for options, revisions and the built screen. See [design output](references/design-output.md).
+  New images come from the `agy-imagegen` skill. Send it only the references you mean to share,
+  and tell Pete before using another image service.
+- **Every reply ends with “Decisions needed”.** One item per open decision, with the question,
+  named options, your recommendation and why, or `- None.` Nothing follows it. Keep the full
+  detail in the thread above it, answerable from text alone, since Claude Duet reads it to Pete.
 
-- `design` always starts [the storyboard workshop](references/design.md), even for one
-  small change. Wait for “build it” before implementation. Ask about the plan
-  only for a remaining product decision or setup only Pete can do.
-- `express` skips the spec, plan and cards. Reproduce, edit, check the diff, prove
-  the behavior and stop at the requested endpoint. Keep small fixes in this session.
-- Otherwise choose express for a fully understood, localized edit. For shared code
-  or multiple moving parts, plan and build autonomously. Use the workshop for a new
-  surface, a consequential product choice, ambiguous scope or a money path.
+On `resume`, work out where things stand from the branch, the PR, the test results and Pete's
+last decision, then carry on to the next point where he decides. Resuming never queues, lands or
+releases anything.
 
-If the work grows, add enough planning to cover it. If a design or risk decision
-emerges, pause only the dependent work, even on express. Size alone needs no approval.
-For a question about Ship, explain it without starting a run.
+## The team
 
-For new or edited imagery in storyboards and the product, use the installed
-`$agy-imagegen` skill from the task worktree. Send only intended references,
-inspect the result in context and reuse approved assets. If agy is unavailable,
-report the blocker before switching providers.
+The model in this thread drives. It owns the plan, the branch, joining up everyone's work and
+the final word, and it writes code too. Pete's usual driver is Opus 5.6. The same rules hold
+when he starts on Astra or Neon.
 
-## Start or resume
+He pays for all three and wants them used, so bring in the others whenever they'd make the
+result better or faster: to build, to review, to try the app, to look something up, or to argue
+with your plan before you commit to it. You don't need to ask. Say it in a line as you do it,
+like “I'm putting two Astra threads on the signup flow in the browser while I fix the form.”
 
-1. Identify the target repo, read its instructions and ship contract in `AGENTS.md`
-   and `CLAUDE.md`, and honor `ship: no`. Inspect git status, worktrees, base, existing
-   PR and any ticket. Check whether the work already landed or another run owns it.
-   For a suspected bug, check current evidence before creating infrastructure.
-2. In T3 Code, call `t3_worktree_status` before editing. Match the project, path
-   and branch to Git and the task. T3 owns creation and cleanup. Never fork a
-   second checkout, switch the primary branch or work by path from another thread.
-   - **Attached** — reuse this task's worktree and actual branch, including a
-     T3-generated name. Preserve unrelated edits. If detached, keep HEAD and
-     create a task branch there only if the intended branch is free.
-   - **Before handoff** — check for existing work, including untracked files.
-     A handoff starts from a ref. If it would omit needed edits, the intended
-     branch is taken, or another task owns the checkout, locate the original work
-     and report the conflict. Preserve both checkouts.
-   - **Fresh branch in a local thread** — call `t3_worktree_handoff` last in the
-     turn. Set `branch` to a fresh name and `baseRef` to the repo's designated
-     base (default `origin/<default>` with `startFromOrigin: true`, or local main
-     and `false` without a remote). Keep setup enabled. In `continuationPrompt`
-     resume Ship with the request, lane and approval limits. Recheck attachment,
-     base commit and setup on continuation. If handoff fails, inspect status and
-     report any blocker. Never loop or fall back to shell creation.
-   Outside T3 reuse the task's linked checkout or create one from the designated
-   base with Git. Keep the primary checkout untouched.
-3. In a linked worktree use this skill's [stage.sh](scripts/stage.sh) with `<worktree> <stage>`
-   at transitions, starting with `discover`. On resume, reconcile the marker with
-   the actual diff, HEAD, prior decisions, test results and PR. Continue from the
-   first missing piece. A marker alone proves neither an approval nor a pass.
-4. Follow [repo setup](references/repo.md) for the required dependencies, backend,
-   preview, native apps and checks. When authorized to ship via PR, push
-   the first commit and open a draft against the chosen base. In T3 use its PR
-   tools and link the PR immediately. Reuse it throughout.
-   A local edit request alone grants no publication or merge permission.
+| | Good for | Know this |
+| --- | --- | --- |
+| **Opus 5.6** | Hard or tangled code, design, joining work together | Its last version missed the most bugs in review, and 5.6 is untested, so don't make it the only reviewer |
+| **Astra 6.3** | Using the real app in a browser or on a device, as each kind of user. Planning. Review | Very wordy in review, so filter it |
+| **Neon** | Finding bugs and security holes. Reading a whole repo, long logs or video at once. Web research. Speeding up slow code. Clearly specified builds in parallel | Weakest at design and at long, open-ended builds |
 
-## Build
+Astra and Neon miss different bugs, so together they make the best pair of reviewers. A small job
+is faster alone.
+Before the first hand-off read [team](references/team.md) for the launch settings and where
+these claims come from.
 
-Use the current session and its configured effort. Keep scope, integration,
-git and the final verdict here. Resolve paths from this skill's directory. Use the
-host's tools directly, with no separate model router or nested coding session.
-
-Follow the installed `ponytail` skill while planning and building: choose the
-smallest change that fully solves the task, prefer stdlib and existing repo
-patterns, and skip unrequested abstractions or speculative plumbing.
-
-For non-express work, mark `plan`. Write one execution plan in the repo's usual place.
-Map every requirement and locked frame to a change and a check that could fail on
-the old implementation. Include setup, the user's action and the observable outcome.
-Check the plan against real callers, data shapes, dependencies and failure states.
-Resolve gaps before coding. Build the complete approved scope in dependency order.
-
-Mark `build:<done>:<total>`. Parallelize independent reads and checks. When delegation
-is authorized and useful, give each worker disjoint files, acceptance criteria and
-the exact worktree. Have it preserve others' edits and return evidence without
-committing. Keep coupled edits together. No agent is needed just to relay a step.
-
-Use the repo's test commands. Add a regression case for changed behavior, test money
-paths first, and run scoped checks as you go. Run full required gates and branch
-smoke on the integrated change. Preserve failing exit codes and investigate failures.
-A scoped run that selects zero tests leaves the change untested.
-
-## Review, prove and land
-
-- Mark `review`. Compare the whole change against the base and the request, including
-  new files and seams between tasks, and apply `ponytail-review` to cut unnecessary
-  code or complexity. Trace consumers as well as writers. Check
-  prompts and machine actions against realistic inputs even on express. For larger
-  changes use a fresh read-only reviewer when permitted, otherwise do a separate
-  review pass yourself. Verify findings before fixing them.
-- Mark `test`. Follow [verification](references/verify.md) on the actual branch.
-  Only `works` can proceed. If blocked, preserve the work and say exactly what
-  remains unproven. Show the review card on non-express runs. When the requested
-  work ends at a local patch, remove this run's marker and stop there.
-- Before integration follow [landing](references/repo.md#landing). Honor the repo's
-  land command, the requested endpoint and existing authorization. Wait for
-  explicit approval on money paths, irreversible effects or a requested trial, subject
-  to the trial exception in the landing guide. Design approval, a relay and green
-  CI cannot authorize a merge. Respect separate release instructions.
-
-At a decision, give Pete the artifact, the choice, your recommendation and what
-it changes. Use `gate:1` for design, `gate:2` for plan, `gate:test` for integration approval
-and `gate:input` for a blocker. Resume the active stage on his answer. Report
-what changed, how you proved it, the actual landing state, links and any remaining
-risk. Include the branch and worktree for unfinished work.
+Give a helper the goal, the limits, what you've already ruled out and what to send back. Two
+helpers never edit the same files, and in a shared checkout only you commit. Their work is yours
+to check before it counts.

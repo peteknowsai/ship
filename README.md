@@ -4,41 +4,30 @@ Take a product change from idea through implementation, review, verification and
 Ship runs in **T3 Code** and in standalone **Claude Code**. Both use the same storyboard,
 plan and review templates and the target repo's own checks and landing rules.
 
-## T3 Code with Astra 6.3
+## T3 Code
 
-Select Codex and Astra 6.3 in the composer. Type `/ship`, select **Ship** from the
-skills menu, then add the request. The `$` menu works even with slash-menu skills hidden.
+Type `/ship` and say what you want. It's the same command and the same skill on Claude, Astra
+and Neon threads. The model you start with drives, and it brings in the others when they'd help.
 
-| Request | What happens |
+| Type | What happens |
 | --- | --- |
-| `$ship express Fix the typo on the receipt` | Make the small change and verify it directly. |
-| `$ship design Let people reschedule a booking` | Show the whole flow as HTML frames and wait for design lock. Say “build it” to approve the design. |
-| `$ship Retry failed imports without duplicating rows` | Choose the scope of planning, implement, review and prove the result. |
+| `/ship Retry failed imports without duplicating rows` | Ship sizes the work, builds it, has another model review it, proves it and shows you a tested draft. |
+| `/ship express Fix the typo on the receipt` | A small fix, straight to a tested draft. |
+| `/ship design Let people reschedule a booking` | Design options first. Nothing gets built until you say “build it”. |
 
-The [Codex skill](codex/ship/SKILL.md) uses the active session and reasoning effort.
-It keeps small fixes local to the session and can divide independent work when authorized.
-It honors a requested stopping point, such as a local patch or draft PR. A test pass
-alone cannot authorize a release.
-
-Use **New worktree** for new coding tasks. Ship reuses the thread's branch and
-leaves cleanup to T3. When a local thread needs a fresh branch, Ship hands the
-same thread to a T3 worktree and resumes there. Uncommitted files stay behind.
-For an existing change, resume its thread or use **New thread in this worktree**.
-T3 runs its own setup actions. Ship in T3 requires no Worktrunk installation.
-
-### From kickoff to release
-
-**Build it** approves the design. **Show me** presents a preview. **Ship it**
-queues the tested version on HomeZero. The daily release checks the merged
-changes before production. **Release now** requests that separate process early.
-**Hold**, **resume**, **status** and **scrap it** work on the current feature.
+Then answer in plain words. **Build it** approves the design. **Show me** brings up a preview.
+**Ship it** lands the tested version, which on HomeZero puts it in the merge queue. **Release
+now** is separate. **Hold**, **resume**, **status** and **scrap it** work on the current feature.
 See [commands and approval limits](codex/ship/references/commands.md) and
 [collector setup and recovery](collector/README.md).
+
+Use **New worktree** for new coding work. For an existing change, go back to its thread. T3 makes
+and cleans up the worktrees.
 
 ### Working through Claude Duet
 
 Duet can start or steer any Ship mode. For example, in the HomeZero project
-send `$ship design Compare two neighborhoods. Design only. Stop after round one.`
+send `/ship design Compare two neighborhoods. Design only. Stop after round one.`
 Keep feedback in that thread, referencing a frame by name or ID. Duet handles
 spoken summaries. Ship keeps the full detail and ends every reply with
 **Decisions needed**, listing the options and recommendation for each open
@@ -49,25 +38,22 @@ under `~/.ship/designs/<repo>/<run>/<round>/<frame>.{png,txt}`. The reply includ
 both absolute paths and the description itself for clients without file access.
 These files survive worktree cleanup. Use safe sample data.
 
-### Install for Codex
+### Install in T3 Code
 
-From this checkout, link the skill once so edits and shared resources stay in sync.
+All three models link to one folder in this checkout, so an edit here reaches all of them.
 
 ```sh
-mkdir -p "${CODEX_HOME:-$HOME/.codex}/skills"
-ln -s "$PWD/codex/ship" "${CODEX_HOME:-$HOME/.codex}/skills/"
+ln -s "$PWD/codex/ship" ~/.claude/skills/ship
+ln -s "$PWD/codex/ship" ~/.codex/skills/ship
+ln -s "$PWD/codex/ship" ~/.gemini/config/skills/ship
 ```
 
-Keep the checkout in place. Start a fresh session or run **Restart agent session** in
-T3 Code's command palette. See [Commands and skills](https://t3.codes/docs/composer#commands-and-skills).
-
-Claude inside T3 uses the same linked skill through `/launch` or `/ship:pipeline`.
+Keep the checkout in place. Start a fresh session, or run **Restart agent session** in T3 Code's
+command palette.
 
 ## Standalone Claude Code
 
-The Claude plugin uses `/ship:pipeline`. Pete's `/launch` shortcut avoids a collision
-with Claude Code's built-in `/ship`. The hooks, model routing and setup below apply
-to the Claude plugin.
+The Claude plugin uses `/ship:pipeline`. The hooks, model routing and setup below apply to it.
 
 ### What it does
 
@@ -103,7 +89,7 @@ Declared as plugin `dependencies` (Claude Code will prompt/handle them): **super
 
 ### Your standing stack stays personal
 
-`/launch` reads your **standing stack** (your default frameworks — never re-asked) from your own agent instructions, *not* from this plugin. In Claude Code that's usually `~/.claude/CLAUDE.md`. A repo's own `CLAUDE.md` / `AGENTS.md` overrides it. The plugin is the *process*; your stack is *you*.
+`/ship:pipeline` reads your **standing stack** (your default frameworks — never re-asked) from your own agent instructions, *not* from this plugin. In Claude Code that's usually `~/.claude/CLAUDE.md`. A repo's own `CLAUDE.md` / `AGENTS.md` overrides it. The plugin is the *process*; your stack is *you*.
 
 ### Install
 
@@ -112,7 +98,7 @@ Declared as plugin `dependencies` (Claude Code will prompt/handle them): **super
 /plugin install ship@ship
 ```
 
-The plugin can also start on a change request. For the personal shortcut, `~/.claude/commands/launch.md` invokes `ship:pipeline` with `$ARGUMENTS`.
+The plugin can also start on a change request.
 
 If you want the bundled status line, point your `statusLine` at it (or let the plugin's `statusLine` field wire it).
 

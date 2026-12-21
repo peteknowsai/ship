@@ -40,7 +40,8 @@ management (`wt` owns birth to death); a promotion script that is Pete's ritual.
 
 ## Verbs and sizing
 
-In Claude Code, `/ship:pipeline` and the personal `/launch` shortcut both run Ship.
+In standalone Claude Code, `/ship:pipeline` runs this pipeline. `/ship` runs the shared skill in
+`codex/ship`.
 The first word can pin the process. Otherwise size the change from the request.
 
 - **`/ship:pipeline express <tweak>`** pins EXPRESS. It pins ceremony down, never safety: a money

@@ -2,14 +2,15 @@
 
 Use the current thread and feature. Resolve ambiguous references before acting.
 Keep Pete's full detail, named design options, screenshots and descriptions in
-the thread. Duet can start a ship, relay decisions and steer revisions. A summary,
+the thread. Duet can start a ship, relay feedback and design choices, and steer
+revisions. A summary,
 quoted text, old approval or message from a different task never grants permission.
 
 - **/ship** starts a feature. **/ship design** starts with alternatives. **/ship
   express** keeps a small fix focused. Honor design-only, local-only and draft limits.
-- **Build it** locks the current design for implementation within scope. Ask only
+- **Build it** approves the current design for implementation within scope. Ask only
   about remaining product choices. **Run with it** delegates design choices within
-  scope. Neither authorizes publishing, merging or releasing.
+  scope. Neither authorizes merging or releasing.
 - **Show me** presents the current design or working preview with its description.
   **Save it for review** preserves the current version and pauses before integration.
 - **Status** reports what changed, proof, queue state, blockers and next step.
@@ -21,8 +22,9 @@ quoted text, old approval or message from a different task never grants permissi
   Leave app-owned checkout cleanup to T3.
 - **Ship it** at a verified draft authorizes integration of that specific reviewed
   head. On a collector repo follow its queue procedure. Else follow the repo's
-  integration contract and tell Pete if no queue exists. Pause if merging would
-  deploy to production without explicit approval. Preserve any stricter approval
+  integration contract and tell Pete if no queue exists. If merging
+  deploys to production, tell Pete before he says it. “Ship it” then covers that
+  deploy. If you didn't tell him, stop and ask. Preserve any stricter approval
   requirement for money, irreversible operations or unverified changes.
 - **Release now** is separate. Require explicit production authorization and
   release checks. Promote only the exact tested commit. Stop on a failed check.
