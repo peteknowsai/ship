@@ -17,9 +17,10 @@ and recovery.
   commit, and its parents must be the queued commit and main. Never go back to recognising
   such a commit afterwards. A signature doesn't prove who asked for it or that it was clean.
 - **No build is needed where CI never runs:** `.md`, `homezero/docs/` and anything outside
-  `homezero/`. CI skips more than that (`homezero/tools/ci/README.md` in hz), such as
-  `homezero/mac/`, but those hold real code with no check, so a person merges them. So is
-  `.github/`, which holds the release workflow.
+  `homezero/`, which the site doesn't use. Ship's review and proof are the check there. CI
+  skips more than that (`homezero/tools/ci/README.md` in hz), such as `homezero/mac/`, but
+  that is real app code with no check, so a person merges it. The same goes for `.github/`,
+  which holds the release workflow.
 - **Leaving the queue ends it.** A PR read as closed, unlabelled or back in draft loses
   its receipt. Missing from the queue list alone isn't enough, since that list can lag.
 - **Every status is told, waiting or stuck.** A problem two passes in a row, or anything not

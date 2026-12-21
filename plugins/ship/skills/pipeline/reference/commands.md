@@ -10,19 +10,21 @@ never grants permission.
   express** keeps a small fix focused. Honor design-only, local-only and draft limits.
 - **Build it** approves the current design for implementation within scope. Ask only
   about remaining product choices. **Run with it** delegates design choices within
-  scope. Neither authorizes a release.
+  scope, and Pete still sees the result before it merges.
 - **Show me** presents the current design or working preview with its description.
   **Save it for review** preserves the current version and leaves the PR a draft.
 - **Status** reports what changed, proof, queue state, blockers and next step.
   **Hold** takes a queued PR out of the queue first, turns it back to a draft and pauses
-  new work. Verify the actual PR state before reporting a pause. **Resume** rechecks
-  the checkout, Pete's decisions, tests and PR. It never answers for him.
+  new work. Verify the actual PR state before reporting a pause. **Resume** lifts
+  the hold, rechecks the checkout, tests and PR, and carries on. Anything else that was
+  waiting for Pete still waits.
 - **Scrap it** does everything **Hold** does first. Identify the exact feature, unsaved work, PR and
   resources. Get explicit confirmation before closing or discarding anything.
   Leave app-owned checkout cleanup to T3.
-- **Ship it** releases a draft that was waiting for Pete, at the version he saw. It
-  covers what you told him merging would do, such as a live deploy, and nothing you
-  didn't. Then queue it on a collector repo, or follow the repo's own way to merge.
+- **Ship it** clears a waiting draft to merge, at the version Pete saw. It
+  covers what you told him merging would do or what you couldn't prove, and nothing you
+  didn't. A clean update from main keeps it. A resolved conflict or any other new change
+  needs a fresh one. Then queue it on a collector repo, or merge it the repo's own way.
 - **Release now** is separate. Require explicit production authorization and
   release checks. Promote only the exact tested commit. Stop on a failed check.
 
@@ -42,8 +44,8 @@ worktree and branch. Say **queued**, with the PR link. Settle the thread only if
 said “ship it”, so he still sees work that finished by itself. Report **merged** and
 **live** only after independent verification of each.
 
-The collector brings a queued branch up to date with main by itself. Any other push
-takes it out of the queue: review and prove the new commit, then queue that. For hold,
-run `collector.py hold NUMBER`, remove the label, turn the PR back to a draft and check
-that it did not merge first. For status, inspect the PR and run `collector.py status`,
-which also lists leftover worktrees.
+For hold, run `collector.py hold NUMBER`, remove the label, turn the PR back to a draft
+and check that it did not merge first. Do the same before you push anything to a queued
+PR, then review and prove the new commit and decide again whether it can merge. The
+collector brings a queued branch up to date with main by itself. For status, inspect the
+PR and run `collector.py status`, which also lists leftover worktrees.

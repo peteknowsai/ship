@@ -16,11 +16,12 @@ done. Everything between those is your call.
    the change. See [design](references/design.md).
 2. **Risk.** Spending money, messaging real people and deleting data each need his explicit OK
    for that action.
-3. **A reason not to merge.** Finished work merges by default: a draft PR means not yet, a ready
-   one means it will merge. Once a change is reviewed and proven, finish it without asking, as in
-   [landing](references/repo.md). Leave it a draft, show him and ask if he hasn't seen the design,
+3. **A reason not to merge.** Finished work merges by default, even where merging puts it live. A
+   draft PR means not yet and a ready one means it will merge. Once a change is reviewed and
+   proven, finish it without asking, as in [landing](references/repo.md). Leave it a draft, say
+   why in the PR, show him and ask if it has a new screen, flow or product choice he hasn't seen,
    it will spend money, message people or delete data, he said he wants to try it first, or
-   something is unproven. “Ship it” releases that version.
+   something is unproven. “Ship it” clears that version to merge.
 4. **Release.** Where going live is a separate step after merging, only on “release now”.
 
 Read [Ship commands](references/commands.md) at kickoff and on every short follow-up. It
@@ -49,8 +50,8 @@ he takes. Otherwise decide, say what you chose, and carry on.
   finding in the code before you fix it.
 - **It's proven by using it.** Walk the real thing the way Pete or a customer would, and keep
   the evidence. A hidden failure or a test run that matched no tests is not a pass. See
-  [verification](references/verify.md). Only its `works` verdict finishes a change. Otherwise
-  leave the draft and name what's unproven.
+  [verification](references/verify.md). Only its `works` verdict finishes a change
+  without him. Otherwise leave the draft and name what's unproven.
 - **Every design comes as a picture and words**: a screenshot and a plain-text description,
   for options, revisions and the built screen. See [design output](references/design-output.md).
   New images come from the `agy-imagegen` skill. Send it only the references you mean to share,

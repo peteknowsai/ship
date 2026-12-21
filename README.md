@@ -17,8 +17,9 @@ and Neon threads. The model you start with drives, and it brings in the others w
 
 Then answer in plain words. **Build it** approves the design. **Show me** brings up a preview.
 **Release now** is separate. A draft PR means not yet and a ready one means it will merge. Ship
-leaves a draft and asks if you haven't seen the design, it spends money, messages people or
-deletes data, you wanted to try it first, or something is unproven. **Ship it** releases it.
+leaves a draft and asks if it has a new screen, flow or product choice you haven't seen, it spends
+money, messages people or deletes data, you wanted to try it first, or something is unproven.
+**Ship it** clears that draft to merge.
 **Hold**, **resume**, **status** and **scrap it** work on the current feature.
 See [commands and approval limits](codex/ship/references/commands.md) and
 [collector setup and recovery](collector/README.md).

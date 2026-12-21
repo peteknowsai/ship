@@ -63,25 +63,24 @@ run ends, wherever Pete asked it to stop.
 ## Landing
 
 1. Check what merging sets off, including `live:` and `deploy:`. If [Ship](../SKILL.md)
-   gives a reason not to merge, or the repo asks for Pete's word first, leave the draft,
-   tell him what merging would do and wait for “ship it”. Honor `release:` only on
-   “release now”.
+   or the repo's own rules give a reason to wait, leave the draft and tell Pete what
+   merging would do. Honor `release:` only on “release now”.
 2. **Collector first.** In a collector repo follow [Ship commands](commands.md) from
    here and stop once the PR is queued. The collector updates the branch from main
    itself. Skip the steps below, except the cleanup limits in the last one.
 3. Confirm the target, branch head, diff and required checks. If the base moved,
    integrate according to the repo's policy, repeat affected review and QA, and
-   rerun full gates on the integrated tree. If Pete said “ship it” on this version,
-   show him a resolved conflict or any other new change before it merges.
-4. Mark the PR ready and the stage `land`. A repo's landing script owns integration, including
-   when it merges the PR itself. Run it from the required checkout on the pushed
-   head. Never follow it with a second merge. With `land: direct`, rebase, recheck
+   rerun full gates on the integrated tree.
+4. Mark the PR ready and the stage `land`. Merge only the exact commit you proved, by its
+   SHA. If anything else was pushed, start again at step 1. A repo's landing script owns
+   integration, including when it merges the PR itself. Run it from the required checkout
+   on the pushed head. Never follow it with a second merge. With `land: direct`, rebase, recheck
    and fast-forward the target without a PR. Otherwise use the repo's PR flow
    (default squash on green). In T3 hand pending checks and reviews to the PR
    watcher. Include the evidence and rollback risk in the PR.
    With no remote, follow the local integration contract or report the tested branch.
-5. Verify the merged revision on the intended base. Observe the authorized deployment
-   of that revision and run `smoke: main` where declared. Restart a configured
+5. Verify the merged revision on the intended base. Watch any deployment of that
+   revision and run `smoke: main` where declared. Restart a configured
    `worker:` only when idle. Report merged and live separately.
 6. Preserve evidence, stop only this run's services, release its temporary resources
    and remove its marker. Leave T3 worktrees and local branches to T3, even after

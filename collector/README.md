@@ -24,11 +24,11 @@ stopped running.
 
 | Status | What to do |
 | --- | --- |
-| `needs rebase` | Conflicts with main. Fix the branch and prove it, then `queue` again |
-| `head changed since it was queued` | Someone pushed. Review and prove it, then `queue` again |
+| `needs rebase` | Conflicts with main. Fix the branch, then finish it with Ship again |
+| `head changed since it was queued` | Someone pushed. Finish it with Ship again |
 | `not queued here` | Labelled but never queued. Run `queue` if it's finished, or remove the label |
 | `remote CI failure` | Rerun a flaky build and it merges by itself. Otherwise fix it |
-| `stuck, missing HomeZero CI` | CI skips those files, such as the Mac app or `.github/`. Merge by hand |
+| `stuck, missing HomeZero CI` | If CI skips those files, such as the Mac app or `.github/`, Pete merges by hand. If not, rerun the build |
 | `check or merge failed` | GitHub refused or didn't answer. The reason is in the log |
 | `queue: unavailable` | GitHub or its login. `gh auth status` |
 
