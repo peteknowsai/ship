@@ -15,7 +15,7 @@ one ran on the wrong provider and had to be redone. Use `isolation: "worktree"` 
 A helper that will use a browser or device needs the URL or device, a test account and the
 journey to walk. Each one works in its own tab or session.
 
-Persistent keeps going until the goal is met, and it goes looking for follow-up work on its own.
+Persistent is built to keep going until the goal is met, and it can go looking for more work.
 Use it when the finish line can be checked, like a speed target or a list of failing tests. Put
 that line in the brief, with a time limit, the files it may touch and “stop when you get there”.
 Stop one early with `task_cancel`.
@@ -40,8 +40,8 @@ tests predate Opus 5.6 and used 5.5. Vendor numbers are marked.
   and the [most creative model one had used](https://x.com/mattshumer_/status/2135099064027140244),
   though he still builds with Astra. Another found it
   [better than Neon at performance fixes, and riskier](https://x.com/theo/status/2135111257858650139).
-- Opus building and Astra rewriting the code plainer is Pete's idea. Nobody has tested the pair,
-  so compare before and after the first few times.
+- Opus building and Astra rewriting the code plainer is Pete's idea. We haven't tested the pair, so
+  compare before and after the first few times.
 
 **Astra 6.3**
 - Browser and computer use is Pete's call from experience. No head-to-head with the other two
@@ -66,7 +66,8 @@ tests predate Opus 5.6 and used 5.5. Vendor numbers are marked.
 - Speeding up code is Pete's experience, and one reviewer's. See the speed test below.
 - Copy is mixed. In [a blind test](https://boringmarketing.com/eval/results) against Opus 5.5 and
   GPT-6.2 Sol it won search ads, 70%, and video ads, 75%, and lost headlines, 40%, rewrites, 31%,
-  and cold emails, 6%. It wrote the longest and used the most em dashes, which Pete bans.
+  and cold emails, 6%. It wrote the longest and used the most em dashes, which Pete bans. App
+  screens weren't tested.
 - Behind Opus 5.5 at writing the change, 63% against 83%, and in very long sessions. Last of
   four on page design.
 

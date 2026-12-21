@@ -69,13 +69,13 @@ Often it wouldn't, so move on. When it would, pick the one that fits and tell Pe
 - **Plainer.** After an expressive build, Astra rewrites the code so it's simpler and shorter,
   and looks and behaves the same.
 - **Faster.** Where someone sits waiting, ask for ten times faster, not a bit faster. Measure real
-  use before and after, keep the results identical, and stop at the target. Added code counts
-  against it.
-- **Words.** Neon rewrites what people read, in the product's voice. For the few lines that matter
-  most, have two models write them and pick.
+  use before and after and keep the results identical. Stop at the target, or sooner if the next
+  gain isn't worth the code it adds.
+- **Words.** Neon takes a pass at what people read, and the product's voice decides what stays. For
+  the few lines that matter most, have two models write them and pick.
 
-Review and the walkthrough come after, so they cover the final version. Whoever did the round
-can't be its only reviewer.
+Review and the walkthrough come after, so they cover the final version. Whoever did the round wrote
+part of it, so they don't count as a reviewer.
 
 ## The team
 
@@ -90,7 +90,7 @@ like “I'm putting two Astra threads on the signup flow in the browser while I 
 
 | | Good for | Know this |
 | --- | --- | --- |
-| **Opus 5.6** | Creative and expressive builds. Hard or tangled code, design, joining work together | It can build too much and writes flat copy, so have someone else tidy both. Its last version missed the most bugs in review, and 5.6 is untested, so don't make it the only reviewer |
+| **Opus 5.6** | Creative and expressive builds. Hard or tangled code, design, joining work together | It can build too much and write flat copy, which the extra round is there to fix. Its last version missed the most bugs in review, and 5.6 is untested, so don't make it the only reviewer |
 | **Astra 6.3** | Using the real app in a browser or on a device, as each kind of user. Planning. Review. Rewriting a finished build plainer. Long jobs with a clear finish, in persistent mode | Very wordy in review, so filter it |
 | **Neon** | Finding bugs and security holes. Reading a whole repo, long logs or video at once. Web research. Speeding up slow code. Words people read, like screens and ads. Clearly specified builds in parallel | Weakest at design and at long, open-ended builds. Writes long, in code and in copy |
 
