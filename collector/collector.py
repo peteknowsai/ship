@@ -392,27 +392,28 @@ def catch_up():
     """Start the 6am release if T3 slept through it. T3 itself waits for the next morning."""
     db = sqlite3.connect(f"file:{T3_DB}?mode=ro", uri=True, timeout=10)
     try:
-        row = db.execute("select enabled, last_run_error, next_run_at, thread_id from scheduled_tasks "
-                         "where task_id = ?", (TRAIN,)).fetchone()
+        row = db.execute("select enabled, last_run_error, next_run_at, updated_at, thread_id "
+                         "from scheduled_tasks where task_id = ?", (TRAIN,)).fetchone()
     finally:
         db.close()
     if not row:
         raise LookupError("no release schedule in T3")
-    enabled, error, upcoming, thread = row
+    enabled, error, upcoming, updated, thread = row
     # T3 keeps an old "Missed" through edits and pauses, so it only counts when the run that was
-    # due at the last pass has gone by. Saved last, so a failure is tried again.
+    # due at the last pass has gone by and T3 wrote after it. Saved last, so a failure is tried again.
     state = ROOT / "release.json"
     due = load(state).get("next")
     if enabled and due and older(due, 0):
         if not upcoming or older(upcoming, 0):
             return  # T3 hasn't dealt with it yet
-        if (error or "").startswith("Missed"):
+        missed = dt.datetime.fromisoformat(due)
+        if (error or "").startswith("Missed") and dt.datetime.fromisoformat(updated) >= missed:
             found = json.loads(command(str(T3), "thread", "show", thread, "--json"))["thread"]
-            if found["pendingRequestCount"]:
-                raise RuntimeError("the release thread is waiting for an answer")
             # shortcut: anything in that thread since the missed time counts as today's release.
             # Read its runs instead if other work ever happens there.
-            if dt.datetime.fromisoformat(found["updatedAt"]) < dt.datetime.fromisoformat(due):
+            if dt.datetime.fromisoformat(found["updatedAt"]) < missed:
+                if found["pendingRequestCount"] or found["activeRunId"]:
+                    raise RuntimeError("the release thread is busy or waiting for an answer")
                 command(str(T3), "thread", "send", thread, CATCH_UP)
                 print("release started, T3 missed", due)
     save(state, {"next": upcoming if enabled else None})

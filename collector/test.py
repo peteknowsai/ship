@@ -98,22 +98,24 @@ class Collector(unittest.TestCase):
         self.schedule(error=None)
 
     def schedule(self, error="Missed a scheduled run because the server was not running at that time.",
-                 enabled=1, upcoming=23):
+                 enabled=1, upcoming=23, updated=0):
         with sqlite3.connect(self.home / "t3.sqlite") as db:
             db.execute("drop table if exists scheduled_tasks")
-            db.execute("create table scheduled_tasks (task_id, enabled, last_run_error, next_run_at, thread_id)")
-            db.execute("insert into scheduled_tasks values (?,?,?,?,?)",
-                       (c.TRAIN, enabled, error, hours(upcoming) if enabled else None, "thread:train"))
+            db.execute("create table scheduled_tasks (task_id, enabled, last_run_error, next_run_at, updated_at, thread_id)")
+            db.execute("insert into scheduled_tasks values (?,?,?,?,?,?)",
+                       (c.TRAIN, enabled, error, hours(upcoming) if enabled else None, hours(updated),
+                        "thread:train"))
         db.close()
 
-    def t3(self, active=-24, questions=0, fails=None):
+    def t3(self, active=-24, questions=0, run=None, fails=None):
         """T3's command line. `sent` holds the messages it took."""
         self.sent = []
 
         def command(*args):
             self.assertEqual(args[:2], (str(c.T3), "thread"))
             if args[2] == "show":
-                return json.dumps({"thread": {"updatedAt": hours(active), "pendingRequestCount": questions}})
+                return json.dumps({"thread": {"updatedAt": hours(active), "activeRunId": run,
+                                              "pendingRequestCount": questions}})
             self.sent.append(args[2:])
             if fails:
                 raise fails
@@ -330,6 +332,7 @@ class Collector(unittest.TestCase):
 
     def test_a_missed_release_starts_once(self):
         self.t3()
+        self.due()
         self.schedule(upcoming=-1)  # awake again, T3 hasn't noticed yet
         self.idle()
         self.assertEqual(self.sent, [])
@@ -343,7 +346,8 @@ class Collector(unittest.TestCase):
 
     def test_only_a_missed_release_starts(self):
         self.t3()
-        for quiet in ({"error": None}, {"error": "Claude API rate limit reached."}, {"enabled": 0}):
+        for quiet in ({"error": None}, {"error": "Claude API rate limit reached."}, {"enabled": 0},
+                      {"updated": -2}):  # an old miss, then an edit just before the run was due
             self.due()
             self.schedule(**quiet)
             self.idle()
@@ -356,10 +360,10 @@ class Collector(unittest.TestCase):
         self.assertEqual(self.sent, [])
 
     def test_a_release_already_under_way_is_not_started_again(self):
-        self.t3(active=-0.5)
+        self.t3(active=-0.5, questions=1, run="run:7")
         self.due()
         self.schedule()
-        self.idle()
+        self.assertEqual(self.idle(), {})
         self.assertEqual(self.sent, [])
 
     def test_a_missed_release_waits_for_github_and_for_a_merge_to_settle(self):
@@ -374,7 +378,7 @@ class Collector(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
 
     def test_a_release_that_will_not_start_is_retried_and_reported(self):
-        for broken in ({"questions": 1}, {"fails": subprocess.CalledProcessError(1, "t3")},
+        for broken in ({"questions": 1}, {"run": "run:7"}, {"fails": subprocess.CalledProcessError(1, "t3")},
                        {"fails": subprocess.TimeoutExpired("t3", 30)}):
             with self.subTest(broken):
                 self.told.clear()
@@ -385,7 +389,7 @@ class Collector(unittest.TestCase):
                 for _ in range(3):
                     self.assertEqual(self.idle(), {"release": "catch-up failed"})
                 self.assertEqual(self.told, ["HomeZero release: catch-up failed"])
-                self.assertEqual(len(self.sent), 0 if "questions" in broken else 3)
+                self.assertEqual(len(self.sent), 3 if "fails" in broken else 0)
 
     def test_queue_and_hold(self):
         c.enqueue(Fake(pr()), 7, HEAD)
