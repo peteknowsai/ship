@@ -30,13 +30,13 @@ ANYWHERE = {
 # Sensitive in code. A test or a type-only edit beside it is not.
 CODE = {
     "sign-in": ("sign-in, sessions or access", re.compile(
-        r"(auth|oidc|session|passkey|passw|login|sign-?in|credential|guard|access|account|secret|token|crypt)[^/]*$", re.I)),
-    "money": ("money", re.compile(r"(billing|payment|stripe|invoice|checkout|subscri|purchase|refund|payout)[^/]*$", re.I)),
+        r"(auth(?!ors?\b)|oidc|session|passkey|passw|login|sign-?in|credential|guard|access|account|secret|token|crypt)", re.I)),
+    "money": ("money", re.compile(r"(billing|payment|stripe|invoice|checkout|subscri|purchase|refund|payout)", re.I)),
     "database": ("the database or server functions", re.compile(
         r"(^|/)(convex|prisma|supabase|db|database)/|schema[^/]*$|(^|[/-])(server|hosted|http|api)\.\w+$", re.I)),
     "messages": ("mail or messages to people", re.compile(
-        r"(mail|sms|twilio|notif|messag|inquir|invit|campaign)[^/]*$", re.I)),
-    "legal": ("public legal text", re.compile(r"(legal|privacy|terms)[^/]*$", re.I)),
+        r"(mail|sms|twilio|notif|messag|inquir|invit|campaign)", re.I)),
+    "legal": ("public legal text", re.compile(r"(legal|privacy|terms)", re.I)),
     "separate": ("something that deploys on its own", re.compile(
         r"(^|/)(edge|workers?|functions|plugins?|extensions?|chrome|mac|ios|android|menubar)/", re.I)),
 }
@@ -79,7 +79,8 @@ def sensitive(f):
 WORDS = {"agents": "what agents may release, merge or run", "deleted": "deleted files",
          **{code: words for code, (words, _) in {**ANYWHERE, **CODE}.items()}}
 BUILD = {"failed": "A check failed on this commit", "late": "The build hadn't finished when this merged",
-         "missing": "No build ran on this commit"}
+         "pending": "A check hasn't finished on this commit", "missing": "No build ran on this commit",
+         "silent": "GitHub shows no full set of checks for this commit, so rerun them or push again"}
 
 
 def size(files):

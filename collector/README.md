@@ -38,13 +38,17 @@ On, a queued HomeZero PR merges by itself only if every rule in [rules.py](rules
 build is green on that exact commit, it's small, and it touches nothing sensitive. No AI is asked.
 Anything else is held for Claude Duet, with the `needs-duet` label and one comment on the PR that
 gives the reasons and the commit. Duet clears it in the PR's T3 thread, where Ship runs `clear`.
-Another repo's finished PR always goes to Duet and never merges from here.
+Another repo's finished PR always goes to Duet and never merges from here. On a public repo the
+comment only says the reasons are in the T3 thread, where Ship prints them.
 
 - **A clearance is for one commit.** A new push voids it. The collector's own clean update from
-  main keeps it. `~/.ship/collector/cleared.jsonl` records who cleared what.
-- **A failed check can't be cleared.** Fix it or rerun it. A missing build goes to Duet after two
-  hours, and Duet can take the PR without one, which is how a Mac app change gets in.
-- **Pete's own decisions** need his words in `--pete`. Until then `queue` refuses the PR.
+  main keeps it. `~/.ship/collector/cleared.jsonl` records who cleared what, and adds a line for
+  each such update.
+- **A failed check can't be cleared**, nor can a commit with no checks at all. Fix or rerun it. A
+  missing build goes to Duet after two hours, and Duet can take the PR without one, which is how a
+  Mac app change gets in.
+- **Pete's own decisions** need his words in `--pete`. Until then `queue` refuses the PR. Each new
+  question needs a new answer.
 - **Turning it off** leaves what's already held where it is. Queue it again to merge it the old way.
 
 Two more settings are off until Pete decides them. `judge-reads-diffs` lets `gemini-decision-2`

@@ -63,8 +63,8 @@ read. Never use the agents' Chrome from a worktree that has one. Delete it when 
    own step. If [Ship](../SKILL.md) or the repo's own rules give a reason to wait, leave the
    draft and tell Pete what merging would do. Honor `release:` only on “release now”.
 2. **Hand it over** as in [Ship commands](commands.md). Go on from here only when the script says
-   the merge step is off or the PR is cleared, and never for HomeZero. With no PR to hand over,
-   and `collector.py status` showing `rules: on`, ask Duet in the thread first.
+   to land or merge it, and never for HomeZero. With no PR to hand over, and `collector.py status`
+   showing `rules: on`, ask Duet in the thread first.
 3. Confirm the target, branch head, diff and required checks. If the base moved,
    integrate according to the repo's policy, repeat affected review and QA, and
    rerun full gates on the integrated tree.
@@ -79,7 +79,7 @@ read. Never use the agents' Chrome from a worktree that has one. Delete it when 
    With no remote, follow the local integration contract or report the tested branch.
 5. Verify the merged revision on the intended base. Watch any deployment of that
    revision and run `smoke: main` where declared. Restart a configured
-   `worker:` only when idle. Report merged and live separately.
+   `worker:` only when idle.
 6. Preserve evidence, stop only this run's services, release its temporary resources
    and remove its marker. Leave T3 worktrees and local branches to T3, even after merge,
    whatever a repo's cleanup recipe says. Outside T3 only remove a clean checkout created

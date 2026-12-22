@@ -6,8 +6,9 @@ fast case directly. For larger work, record each action, expected result,
 observation and evidence in the repo's QA format. Cover every requirement and
 approved frame, including paths that cross components. A mockup is design evidence only.
 
-Review and verification can share a frozen build. Isolate accounts and test data. Use an
-authorized session or the repo's `test-auth:` route. Keep credentials and private data out of reports and screenshots.
+Review and verification can share a frozen build if neither changes the other's inputs. Isolate
+accounts and test data. Use an authorized session or the repo's `test-auth:` route. Keep
+credentials and private data out of reports and screenshots.
 
 - **UI.** Start at a real entry point. Exercise the changed path and verify the
   visible outcome, including reload or return when state persists. Use repo browser

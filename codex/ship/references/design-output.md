@@ -24,8 +24,8 @@ and the implemented UI. Keep the usual interactive preview and verification.
 4. It keeps both files under `~/.ship/designs/`, outside worktree cleanup, and pushes them to a
    private repo that Duet can read, on a ref that isn't a branch. In the thread put the full
    description, the PNG embedded by its local path, and the `For Duet` lines exactly as printed.
-   If it says NOT PUSHED, say Duet has only the words. Never use a public link or Pete's Share
-   button instead. End with **Decisions needed**.
+   On a local-only run add `--local`. If it says NOT PUSHED, say Duet has only the words. Never use
+   a public link or Pete's Share button instead. End with **Decisions needed**.
 
 If capture or storage fails, retry the permitted capture path and identify any missing frame.
 Give a provisional description from the design and continue discussion. Never claim an unseen

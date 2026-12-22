@@ -149,13 +149,18 @@ if __name__ == "__main__":
     for arg in ("repo", "run", "round_id", "frame"):
         parser.add_argument(arg)
     parser.add_argument("source", type=Path)
-    args = parser.parse_args()
+    parser.add_argument("--local", action="store_true", help="keep it on this Mac")
+    args = vars(parser.parse_args())
+    local = args.pop("local")
     try:
-        saved = save(Path.home() / ".ship" / "designs", **vars(args), description=sys.stdin.read())
+        saved = save(Path.home() / ".ship" / "designs", **args, description=sys.stdin.read())
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(*saved, sep="\n")
+    if local:
+        print("NOT PUSHED, as asked, so Duet can't open it.")
+        sys.exit()
     try:
-        print(push(args.repo, args.run, saved))
+        print(push(args["repo"], args["run"], saved))
     except Exception as error:  # the local pair is safe whatever GitHub does
         print(f"NOT PUSHED, so Duet can't open it. The files above are safe. {type(error).__name__}: {error}")
