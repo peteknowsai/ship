@@ -20,7 +20,8 @@ start a ship, relay feedback, steer, and give any approval below under the rules
   app-owned checkout cleanup to T3.
 - **Ship it** clears a waiting draft to merge, at the version Pete saw. It covers what you told
   him merging would do or what you couldn't prove, never a failed check, unproven sign-in or money,
-  or anything you didn't tell him. A clean update from main keeps it. A resolved conflict or any
+  or anything you didn't tell him. Through Duet his words must name any spending, messaging or
+  deleting. A clean update from main keeps it. A resolved conflict or any
   other new change needs a fresh one. Then hand it over.
 - **Release now** is separate. Require explicit production authorization and release checks.
   Promote only the exact tested commit. Stop on a failed check.
@@ -42,22 +43,23 @@ Do what it answers:
   there.
 - **The merge step is off.** If it waits for Pete, leave the draft and ask. Otherwise land it now,
   as in [landing](repo.md).
-- **An error.** Remove the label, turn the PR back to a draft and tell Pete why. Tell him too if
+- **An error from `queue`.** Remove the label, turn the PR back to a draft and tell Pete why. Tell him too if
   it prints NOT RUNNING.
 
 Then remove this run's marker, release its temporary resources and unwatch the PR. Say **queued** or
 **with Duet**, with the PR link. Leave the thread open unless Pete said “ship it”. Report
 **merged** and **live** only after independent verification of each.
 
-**Clearing.** Duet says in this thread that a held PR can merge. Its own word is enough, but
-Pete's own decisions need his quoted words in `--pete`. Run
-`collector.py clear NUMBER SHA --by "Claude Duet"`, with `--repo` as above, then do what it answers.
-Nothing written on GitHub clears one. A new push needs clearing again, and nothing clears a failed
-check.
+**Clearing.** Once Duet says in this thread that a held PR can merge, run
+`collector.py clear NUMBER SHA --by "Claude Duet"`, with `--repo` as above, and do what it answers.
+Pete's decisions need his quoted words in `--pete` too. His answer settles only his question, so
+leave out `--by` until Duet has said merge. Nothing written on GitHub clears one, nothing clears a
+failed check, and a push that isn't the script's own needs clearing again.
 
 **A draft waiting for Pete.** Run the same `queue` command with `--pete "what he has to decide"`,
-so Duet can find it. It stays a draft until he says yes. Then `clear` it with his words and do
-what that answers, or hand it over if nothing was posted.
+so Duet can find it. It stays a draft until he answers. After a no, take that part out, prove the
+new commit and run the same `queue` on it. Then `clear` it with his words, or hand it over if
+nothing was posted.
 
 **Hold.** For HomeZero run `collector.py hold NUMBER` and remove the label. For any PR turn it back
 to a draft and check that it didn't merge before you report it held. Do the same before you push

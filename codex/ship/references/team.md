@@ -2,7 +2,8 @@
 
 ## Launch settings
 
-In T3 use `delegate_task` and always pass the full `target`, or it runs on the wrong provider. Use `isolation: "worktree"` for a helper that writes code while you do.
+In T3 use `delegate_task` and always pass the full `target`, or it runs on the wrong
+provider. Use `isolation: "worktree"` for a helper that writes code while you do.
 
 | | `providerInstanceId` | `model` | `options` |
 | --- | --- | --- | --- |
@@ -25,10 +26,8 @@ Checked 2026-12-21. Trust what you see on the job over them. Most published test
   Astra had 41 real findings and no false ones.
 - **Coding**, FrontierCode 2.0: Opus 5.6 56%, Neon 46.2%, Astra 44.1%.
   [Anthropic's numbers](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6)
-- **Planning a fix, then writing it**: Astra 88.5% and 65%. Opus 5.5 wrote 83%, Neon 63%. Neon came
-  last of four on page design.
+- **Planning a fix, then writing it**: Astra 88.5% and 65%. Opus 5.5 wrote 83%, Neon 63%.
   [Bito, two long tasks](https://bito.ai/blog/gpt-6-3-astra-vs-claude-opus-5-5-fable-5-2-gemini-4-neon/)
 - **Finding and fixing unreported bugs, and very long text**: Neon, by a wide margin.
   [Google's numbers](https://deepmind.google/models/model-cards/gemini-4-neon/)
-- Astra in a browser and Neon on slow code are Pete's experience. No benchmark was found.
-- On a very small page, one model alone took half as long as the same model leading two.
+- Astra in a browser and Neon on slow code are Pete's experience, with no benchmark.

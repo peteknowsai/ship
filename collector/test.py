@@ -522,7 +522,7 @@ class Collector(unittest.TestCase):
             git = self.hub(Fake(red, files=["homezero/apps/web/Map.tsx"]))
             self.assertEqual(c.process(git, 7, True), c.HELD)
             self.assertIn("Investigate", git.posts[-1][2]["body"])
-            self.assertIn("Nothing clears that", c.clear(c.REPO, 7, HEAD, "Duet", ""))
+            self.assertIn("Only a passing check", c.clear(c.REPO, 7, HEAD, "Duet", ""))
             self.assertEqual(c.process(git, 7, True), c.HELD)
         # A rerun that passes needs nobody, even when main has moved.
         green = Fake(pr(), files=["homezero/apps/web/Map.tsx"], behind=1)
@@ -551,7 +551,7 @@ class Collector(unittest.TestCase):
         self.assertEqual(c.process(git, 7, True), c.NO_CHECKS)  # rules off, as before
         self.on()
         self.assertEqual(c.process(git, 7, True), c.HELD)
-        self.assertIn("Nothing clears that", c.clear(c.REPO, 7, HEAD, "Duet", ""))
+        self.assertIn("Only a passing check", c.clear(c.REPO, 7, HEAD, "Duet", ""))
         self.assertEqual(c.process(git, 7, True), c.HELD)
 
     def test_a_new_reason_edits_the_one_comment(self):
@@ -608,8 +608,9 @@ class Collector(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c.enqueue(self.hub(Fake(pr(head=head))), 7, head)
         self.hub(ready)
+        self.assertIn("his own words", c.clear(c.REPO, 7, HEAD, "Duet", ""))
         with self.assertRaises(ValueError):
-            c.clear(c.REPO, 7, HEAD, "Duet", "")
+            c.enqueue(ready, 7, HEAD)
         self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, "Duet", "Build the map."))
         c.enqueue(ready, 7, HEAD)
         self.assertEqual(c.process(ready, 7, True), "merged " + MERGED)
@@ -626,6 +627,27 @@ class Collector(unittest.TestCase):
         both = self.hub(Fake(pr(head=NEW), files=["homezero/apps/web/Map.tsx"]))
         c.ask(c.REPO, 7, NEW, "a new color")  # an open question follows the PR to its next commit
         self.assertIn("deleting old records", both.posts[-1][2]["body"])
+
+    def test_petes_answer_settles_his_question_and_not_duets(self):
+        self.on()
+        git = self.hub(Fake(pr(), files=[self.SIGN_IN]))
+        c.ask(c.REPO, 7, HEAD, "emailing people")
+        self.assertIn("needs Duet to say", c.clear(c.REPO, 7, HEAD, None, "Yes, email them."))
+        c.enqueue(git, 7, HEAD)
+        self.assertEqual(c.process(git, 7, True), c.HELD)
+        self.assertIn("next pass", c.clear(c.REPO, 7, HEAD, "Duet", None))
+        self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+        last = json.loads((c.ROOT / "cleared.jsonl").read_text().splitlines()[-1])
+        self.assertEqual((last["by"], last["pete"]), ("Duet", "Yes, email them."))
+
+    def test_after_petes_no_the_new_commit_needs_no_second_answer(self):
+        self.on()
+        self.hub(Fake(pr(isDraft=True), files=["homezero/apps/web/Map.tsx"]))
+        c.ask(c.REPO, 7, HEAD, "emailing people")
+        git = self.hub(Fake(pr(head=NEW), files=["homezero/apps/web/Map.tsx"]))
+        c.ask(c.REPO, 7, NEW, "emailing people")
+        self.assertIn("queue it", c.clear(c.REPO, 7, NEW, None, "Not the email, no."))
+        c.enqueue(git, 7, NEW)
 
     def test_a_draft_waiting_for_pete_is_never_told_to_land(self):
         other = "peteknowsai/demo"
@@ -659,7 +681,7 @@ class Collector(unittest.TestCase):
         self.assertNotIn("screen", git.posts[-1][2]["body"])  # anyone can read this one
         for state in ("FAILURE", "PENDING"):  # as the checks are now, not when it was queued
             self.hub(Fake(pr(state=state), files=["app.py"]), other)
-            self.assertIn("Nothing clears that", c.clear(other, 7, HEAD, "Duet", ""))
+            self.assertIn("Only a passing check", c.clear(other, 7, HEAD, "Duet", ""))
         self.hub(git, other)
         self.assertIn(f"Merge exactly {HEAD}", c.clear(other, 7, HEAD, "Duet", ""))
         self.assertIn(f"Merge exactly {HEAD}", c.ask(other, 7, HEAD, ""))  # asking twice is harmless

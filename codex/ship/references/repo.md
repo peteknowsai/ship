@@ -1,8 +1,9 @@
 # Repository contract
 
 Use the target repo's commands and base branch. Recheck its instructions when the
-base changes. `scripts/` below is in the installed skill. Run [branch-db.py](../scripts/branch-db.py) with the absolute worktree path after
-its subcommand. Only provision resources within the task's authorization.
+base changes. `scripts/` below is in the installed skill. Run
+[branch-db.py](../scripts/branch-db.py) with the absolute worktree path after its subcommand. Only
+provision resources within the task's authorization.
 
 ## Checkout
 

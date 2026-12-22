@@ -12,9 +12,8 @@ borrowed Mac VM, a clean headless Mac with none of his logins, apps or permissio
 `~/Projects/ship/plugins/ship/skills/pipeline/scripts/mac-vm.sh` runs it, unsandboxed, from
 the ship's worktree, which holds the slot:
 
-1. `borrow --wait` as a background Bash call: it can wait 28 minutes, for the load and then a
-   slot, past the tool's 10-minute limit. It prints `SLOT=<n>`, and borrowing again from the same worktree hands
-   back that slot.
+1. `borrow --wait` as a background Bash call, since it can wait 28 minutes. It prints `SLOT=<n>`,
+   and borrowing again from the same worktree hands back that slot.
 2. Build the branch's app against a localhost port of the worktree's server, never a
    `*.localhost` name on :80, which the VM can't take.
 3. `put <n> <app>`, `tunnel <n> <port>`, then drive it through `run <n> '<cmd>'` with

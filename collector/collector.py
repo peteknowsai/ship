@@ -263,8 +263,12 @@ def log_clearance(repo, number, record):
 
 
 def grant(repo, number, record, by, pete=None):
-    record["cleared"] = {"by": by, "pete": pete, "time": now().isoformat(),
-                         "covers": [code for code in record["why"] if code != "build"]}
+    """Pete's words settle his own questions. Whoever says it can merge settles the rest."""
+    before = record.get("cleared", {})
+    covers = set(before.get("covers", [])) | {
+        code for code in record["why"] if code != "build" and (pete if code.startswith("pete") else by)}
+    record["cleared"] = {"by": by or before.get("by"), "pete": pete or before.get("pete"),
+                         "time": now().isoformat(), "covers": sorted(covers)}
     log_clearance(repo, number, record)
     save(held(repo, number), record)
 
@@ -516,8 +520,8 @@ def clear(repo, number, head, by, pete):
     record = strict(held(repo, number))
     if record.get("head") != head:
         raise ValueError("nothing is held at that commit")
-    if not by or (any(code.startswith("pete") for code in record["why"]) and not pete):
-        raise ValueError("say who cleared it" if not by else "this one needs Pete's own words, in --pete")
+    if not by and not pete:
+        raise ValueError("say who cleared it in --by, or give Pete's own words in --pete")
     git = GitHub(repo)
     pr = git.read(number)
     if pr["state"] != "OPEN" or pr["headRefOid"] != head:
@@ -527,9 +531,16 @@ def clear(repo, number, head, by, pete):
         record["why"] = {**{code: text for code, text in record["why"].items() if code != "build"},
                          **({"build": rules.BUILD[build] + "."} if build else {})}
     grant(repo, number, record, by, pete)
-    if still_open(record):
-        return f"Cleared, except this: {record['why']['build']} Nothing clears that. Once it passes, " + (
-            "the next pass merges it." if repo == REPO else "run the same clear again.")
+    left = still_open(record)
+    if left:
+        return "\n".join(["Not cleared yet. Still open:", *(record["why"][code] for code in sorted(left)),
+                          *(["Only a passing check settles the check. Then " + (
+                              "the next pass sees it." if repo == REPO else "run the same clear again.")]
+                            if "build" in left else []),
+                          *(["Pete's question needs his own words, in --pete."]
+                            if any(code.startswith("pete") for code in left) else []),
+                          *(["The rest needs Duet to say it can merge, in --by."]
+                            if any(code != "build" and not code.startswith("pete") for code in left) else [])])
     unlabel(git, number, record)
     return "Cleared. " + after(pr, repo, number, head)
 
@@ -734,8 +745,8 @@ def main():
     parser.add_argument("rest", nargs="*", help="PR and full SHA, or a setting and on/off")
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--repo", default=REPO)
-    parser.add_argument("--pete", type=words, help="queue: what he must decide. clear: his exact words")
-    parser.add_argument("--by", type=words, help="clear: who cleared it")
+    parser.add_argument("--pete", type=words, help="queue: what he must decide. clear: his exact answer")
+    parser.add_argument("--by", type=words, help="clear: who said it can merge")
     args = parser.parse_args()
     if args.action == "replay":
         replay(GitHub(args.repo), [int(n) for n in args.rest])

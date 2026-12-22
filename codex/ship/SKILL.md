@@ -71,8 +71,8 @@ only” or a draft, stop there.
   using another image service.
 - **You've named what goes live by its own step**: another Worker, a plugin, an app build, a
   launchd job, an extension reload. For each one the change touches, say in the PR and your reply
-  who deploys it and when, or say there are none. Doing it yourself takes “release now”, unless
-  the repo's rules make it part of merging.
+  who deploys it and when, or say there are none. It doesn't hold up the merge, and doing it
+  yourself takes “release now”.
 - **It ends at a ready PR.** Once it's reviewed and proven, hand that exact commit to the merge
   step, as in [Ship commands](references/commands.md), and don't merge it yourself unless that says
   to. Leave a draft, say why in it and ask, if anything in hard rule 1 is still open or something
@@ -102,9 +102,8 @@ plan. Don't ask, just say so in a line.
 | **Astra 6.3** | Using the real app in a browser or on a device, as each kind of user. Planning. Review | Very wordy in review, so filter it |
 | **Neon** | Finding bugs and security holes. Reading a whole repo, long logs or video at once. Web research. Speeding up slow code. Clearly specified builds in parallel | Weakest at design and at long, open-ended builds |
 
-Astra and Neon miss different bugs, so together they make the best pair of reviewers. A small job
-is faster alone.
-Before the first hand-off read [team](references/team.md) for the launch settings.
+Astra and Neon miss different bugs, so they make the best pair of reviewers. A small job is faster
+alone. Before the first hand-off read [team](references/team.md) for the launch settings.
 
 Give a helper the goal, the limits, what you've already ruled out and what to send back. Two
 helpers never edit the same files, and in a shared checkout only you commit. Their work is yours
