@@ -434,8 +434,8 @@ class Collector(unittest.TestCase):
         self.addCleanup(patch.stop)
         return git
 
-    SIGN_IN = "homezero/apps/web/login.ts"
-    BIG = changed_file("homezero/apps/web/Map.tsx", 900)
+    SIGN_IN = "homezero/web/login.ts"
+    BIG = changed_file("homezero/web/Map.tsx", 900)
 
     def test_with_the_rules_off_everything_merges_as_before(self):
         for files in ([self.SIGN_IN], [self.BIG]):
@@ -458,7 +458,7 @@ class Collector(unittest.TestCase):
     def test_a_small_plain_change_still_merges_by_itself(self):
         self.on()
         self.queued()
-        git = Fake(pr(), files=["homezero/apps/web/Map.tsx"])
+        git = Fake(pr(), files=["homezero/web/Map.tsx"])
         self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
         self.assertEqual(git.posts, [])
 
@@ -522,13 +522,13 @@ class Collector(unittest.TestCase):
         self.queued()
         red = pr(state="FAILURE", runs=[GUARD, run_of(c.CI, "FAILURE")])
         with mock.patch.object(c, "triage", return_value="Investigate"):
-            git = self.hub(Fake(red, files=["homezero/apps/web/Map.tsx"]))
+            git = self.hub(Fake(red, files=["homezero/web/Map.tsx"]))
             self.assertEqual(c.process(git, 7, True), c.HELD)
             self.assertIn("Investigate", git.posts[-1][2]["body"])
             self.assertIn("Only a passing check", c.clear(c.REPO, 7, HEAD, "Duet", ""))
             self.assertEqual(c.process(git, 7, True), c.HELD)
         # A rerun that passes needs nobody, even when main has moved.
-        green = Fake(pr(), files=["homezero/apps/web/Map.tsx"], behind=1)
+        green = Fake(pr(), files=["homezero/web/Map.tsx"], behind=1)
         self.assertEqual(c.process(green, 7, True), "updating from main")
         self.assertEqual(green.posts, [("DELETE", "/issues/7/labels/needs-duet", None)])
         self.assertEqual(json.loads(c.receipt(7).read_text())["head"], NEW)
@@ -536,7 +536,7 @@ class Collector(unittest.TestCase):
     def test_a_check_that_flips_edits_the_one_comment(self):
         self.on()
         self.queued()
-        red, plain = pr(state="FAILURE"), ["homezero/apps/web/Map.tsx"]
+        red, plain = pr(state="FAILURE"), ["homezero/web/Map.tsx"]
         with mock.patch.object(c, "triage", return_value="x"):
             git = Fake(red, files=plain)
             c.process(git, 7, True)
@@ -549,7 +549,7 @@ class Collector(unittest.TestCase):
         self.queued()
         bare = pr()
         bare["commits"]["nodes"][0]["commit"]["statusCheckRollup"] = None
-        git = self.hub(Fake(bare, files=["homezero/apps/web/Map.tsx"]))
+        git = self.hub(Fake(bare, files=["homezero/web/Map.tsx"]))
         self.later(3)
         self.assertEqual(c.process(git, 7, True), c.NO_CHECKS)  # rules off, as before
         self.on()
@@ -571,7 +571,7 @@ class Collector(unittest.TestCase):
     def test_a_missing_build_waits_then_goes_to_duet(self):
         self.on()
         self.queued()
-        git = self.hub(Fake(pr(runs=[GUARD]), files=["homezero/mac/App.swift"]))
+        git = self.hub(Fake(pr(runs=[GUARD]), files=["homezero/mac/Main.swift"]))
         self.assertEqual(c.process(git, 7, True), c.NO_CI)
         self.later(3)
         self.assertEqual(c.process(git, 7, True), c.HELD)
@@ -586,12 +586,12 @@ class Collector(unittest.TestCase):
         self.on()
         self.queued()
         bare = pr(runs=[GUARD])
-        git = self.hub(Fake(bare, files=["homezero/mac/App.swift"]))
+        git = self.hub(Fake(bare, files=["homezero/mac/Main.swift"]))
         self.later(3)
         c.process(git, 7, True)
         c.clear(c.REPO, 7, HEAD, "Duet", "")
         with mock.patch.object(c, "triage", return_value="x"):
-            self.assertEqual(c.process(Fake(pr(state="FAILURE"), files=["homezero/mac/App.swift"]), 7, True), c.HELD)
+            self.assertEqual(c.process(Fake(pr(state="FAILURE"), files=["homezero/mac/Main.swift"]), 7, True), c.HELD)
         self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
 
     def test_an_unposted_comment_is_tried_again(self):
@@ -616,9 +616,9 @@ class Collector(unittest.TestCase):
 
     def test_a_decision_of_petes_needs_his_words(self):
         self.on()
-        draft = self.hub(Fake(pr(isDraft=True), files=["homezero/apps/web/Map.tsx"]))
+        draft = self.hub(Fake(pr(isDraft=True), files=["homezero/web/Map.tsx"]))
         self.assertIn("Pete decides: a new map screen", c.ask(c.REPO, 7, HEAD, "a new map screen"))
-        ready = self.hub(Fake(pr(), files=["homezero/apps/web/Map.tsx"]))
+        ready = self.hub(Fake(pr(), files=["homezero/web/Map.tsx"]))
         for head in (HEAD, NEW):  # not by queueing it anyway, nor with another commit
             with self.assertRaises(ValueError):
                 c.enqueue(self.hub(Fake(pr(head=head))), 7, head)
@@ -633,13 +633,13 @@ class Collector(unittest.TestCase):
 
     def test_his_yes_to_one_thing_never_covers_the_next(self):
         self.on()
-        self.hub(Fake(pr(), files=["homezero/apps/web/Map.tsx"]))
+        self.hub(Fake(pr(), files=["homezero/web/Map.tsx"]))
         c.ask(c.REPO, 7, HEAD, "whether to try it first")
         c.clear(c.REPO, 7, HEAD, "Duet", "Skip it.", "whether to try it first")
         self.assertIn("deleting old records", c.ask(c.REPO, 7, HEAD, "deleting old records"))
         with self.assertRaises(ValueError):
             c.enqueue(c.GitHub(), 7, HEAD)
-        both = self.hub(Fake(pr(head=NEW), files=["homezero/apps/web/Map.tsx"]))
+        both = self.hub(Fake(pr(head=NEW), files=["homezero/web/Map.tsx"]))
         c.ask(c.REPO, 7, NEW, "a new color")  # an open question follows the PR to its next commit
         self.assertIn("deleting old records", both.posts[-1][2]["body"])
 
@@ -657,9 +657,9 @@ class Collector(unittest.TestCase):
 
     def test_after_petes_no_the_new_commit_needs_no_second_answer(self):
         self.on()
-        self.hub(Fake(pr(isDraft=True), files=["homezero/apps/web/Map.tsx"]))
+        self.hub(Fake(pr(isDraft=True), files=["homezero/web/Map.tsx"]))
         c.ask(c.REPO, 7, HEAD, "emailing people")
-        git = self.hub(Fake(pr(head=NEW), files=["homezero/apps/web/Map.tsx"]))
+        git = self.hub(Fake(pr(head=NEW), files=["homezero/web/Map.tsx"]))
         c.ask(c.REPO, 7, NEW, "emailing people")
         self.assertIn("queue it", c.clear(c.REPO, 7, NEW, None, "Not the email, no.", "emailing people"))
         c.enqueue(git, 7, NEW)
@@ -678,7 +678,7 @@ class Collector(unittest.TestCase):
         self.assertIn("Mark it ready, then merge", c.clear(other, 7, HEAD, "Duet", "Email them.", "emailing people"))
 
     def test_with_the_rules_off_petes_question_still_blocks_the_queue(self):
-        git = self.hub(Fake(pr(), files=["homezero/apps/web/Map.tsx"]))
+        git = self.hub(Fake(pr(), files=["homezero/web/Map.tsx"]))
         self.assertIn("Leave the draft", c.ask(c.REPO, 7, HEAD, "deleting old records"))
         self.assertEqual(git.posts, [])
         with self.assertRaises(ValueError):
@@ -693,7 +693,7 @@ class Collector(unittest.TestCase):
         c.ask(c.REPO, 7, NEW, "deleting old records")
         for switch in (self.off, self.on):  # the branch is put back to the commit already in the queue
             switch()
-            self.assertEqual(c.process(Fake(pr(), files=["homezero/apps/web/Map.tsx"]), 7, True), c.HELD)
+            self.assertEqual(c.process(Fake(pr(), files=["homezero/web/Map.tsx"]), 7, True), c.HELD)
 
     def test_turning_the_rules_on_after_petes_question_still_asks_duet(self):
         other = "peteknowsai/demo"
@@ -722,13 +722,13 @@ class Collector(unittest.TestCase):
     def test_clearing_a_draft_never_says_it_will_merge_by_itself(self):
         self.on()
         self.queued()
-        self.hub(Fake(pr(head=NEW, isDraft=True), files=["homezero/apps/web/Map.tsx"]))
+        self.hub(Fake(pr(head=NEW, isDraft=True), files=["homezero/web/Map.tsx"]))
         c.ask(c.REPO, 7, NEW, "a new map screen")
         self.assertIn("Mark it ready", c.clear(c.REPO, 7, NEW, None, "Yes.", "a new map screen"))
 
     def test_one_answer_never_settles_two_questions(self):
         self.on()
-        git = self.hub(Fake(pr(), files=["homezero/apps/web/Map.tsx"]))
+        git = self.hub(Fake(pr(), files=["homezero/web/Map.tsx"]))
         for question in ("emailing people", "deleting old records"):
             c.ask(c.REPO, 7, HEAD, question)
         for which in (None, "something else"):
@@ -742,7 +742,7 @@ class Collector(unittest.TestCase):
     def test_closing_a_pr_keeps_petes_question(self):
         self.on()
         self.queued()
-        self.hub(Fake(pr(), files=["homezero/apps/web/Map.tsx"]))
+        self.hub(Fake(pr(), files=["homezero/web/Map.tsx"]))
         c.ask(c.REPO, 7, HEAD, "deleting old records")
         self.assertEqual(c.process(Fake({**pr(), "state": "CLOSED"}), 7, True), "draft or closed")
         with self.assertRaises(ValueError):
@@ -762,7 +762,7 @@ class Collector(unittest.TestCase):
 
     def test_a_draft_held_on_a_red_build_clears_once_it_is_green(self):
         self.on()
-        self.hub(Fake(pr(isDraft=True, state="FAILURE"), files=["homezero/apps/web/Map.tsx"]))
+        self.hub(Fake(pr(isDraft=True, state="FAILURE"), files=["homezero/web/Map.tsx"]))
         c.ask(c.REPO, 7, HEAD, "a new map screen")
         self.assertIn("same clear again", c.clear(c.REPO, 7, HEAD, None, "Build it.", "a new map screen"))
         self.hub(Fake(pr(isDraft=True)))
@@ -781,7 +781,7 @@ class Collector(unittest.TestCase):
         self.on()
         self.queued()
         c.process(Fake(pr(), files=[self.SIGN_IN]), 7, True)
-        git = Fake(pr(), files=[self.SIGN_IN, "homezero/schema.ts"])
+        git = Fake(pr(), files=[self.SIGN_IN, "homezero/orders-schema.ts"])
         api = git.api
 
         def gone(path, data=None, method=None):
@@ -867,16 +867,16 @@ class Rules(unittest.TestCase):
     def test_what_is_sensitive(self):
         for name, code in {
                 "app/web/Login.tsx": "sign-in", "app/session.ts": "sign-in", "app/billing/invoice.ts": "money",
-                "app/convex/boards.ts": "database", "app/schema.prisma": "database", "db/migrations/1.sql": "migration",
-                "app/auth/index.ts": "sign-in", "app/middleware.ts": "sign-in", "app/lib/cookies.ts": "sign-in",
+                "app/convex/orders.ts": "database", "app/schema.prisma": "database", "db/migrations/1.sql": "migration",
+                "app/login/index.ts": "sign-in", "app/middleware.ts": "sign-in", "app/lib/cookies.ts": "sign-in",
                 "app/lib/pricing.ts": "money", "app/server/users.ts": "database", "app/api/users/route.ts": "database",
                 "app/convex/ab-test.ts": "database", "app/lib/postmark.ts": "messages", "app/public/_routes.json": "deploy",
-                "app/worker.ts": "separate", "macos/App.swift": "separate", "app/X.entitlements": "deploy",
+                "app/worker.ts": "separate", "macos/Main.swift": "separate", "app/X.entitlements": "deploy",
                 "Makefile": "deploy", ".husky/pre-commit": "deploy", ".npmrc": "dependencies",
-                 "app/stripe/webhook.ts": "money", "app/mailer.ts": "messages", "app/legal.ts": "legal", ".github/workflows/x.yml": "deploy",
+                 "app/stripe/webhook.ts": "money", "app/mailer.ts": "messages", "app/terms.ts": "legal", ".github/workflows/x.yml": "deploy",
                 "edge/wrangler.jsonc": "deploy", "tools/ci/a.test.mjs": "deploy", "docs/deploy.md": "deploy",
                 "app/package.json": "dependencies", "app/package-lock.json": "dependencies",
-                "edge/src/index.ts": "separate", "mac/App.swift": "separate",
+                "edge/src/index.ts": "separate", "mac/Main.swift": "separate",
                 ".agents/skills/release/SKILL.md": "agents"}.items():
             with self.subTest(name):
                 self.assertIn(code, self.codes(name))
@@ -884,18 +884,18 @@ class Rules(unittest.TestCase):
         self.assertIn("sign-in", self.codes(changed_file("app/x.ts", previous_filename="app/session.ts")))
 
     def test_what_is_not(self):
-        for name in ("app/web/Map.tsx", "app/web/account.css", "app/auth/test/session.test.ts", "app/docs/login.md",
-                     "app/auth/convex/test/boards.test.ts", "README.md", "app/web/authors/list.tsx", "app/web/publishedNotes.ts", "app/web/buildings.ts"):
+        for name in ("app/web/Map.tsx", "app/web/login.css", "app/auth/test/session.test.ts", "app/docs/login.md",
+                     "app/shop/convex/test/orders.test.ts", "README.md", "app/web/authors/list.tsx", "app/web/publishedNotes.ts", "app/web/buildings.ts"):
             with self.subTest(name):
                 self.assertEqual(self.codes(name), set())
 
     def test_any_change_to_an_agent_file_is_sensitive(self):
         for name in ("AGENTS.md", "app/claude.md", "CLAUDE.local.md", ".mcp.json", ".claude/settings.json", "codex/ship/x.md"):
-            self.assertEqual(self.codes(changed_file(name, patch="@@\n+See the tile guide.")), {"agents"}, name)
+            self.assertEqual(self.codes(changed_file(name, patch="@@\n+See the style guide.")), {"agents"}, name)
 
     def test_only_a_type_in_a_signature_counts_as_types_only(self):
         def ts(old, new):
-            return self.codes(changed_file("app/convex/boards.ts", patch=f"@@ -1 +1 @@\n-{old}\n+{new}"))
+            return self.codes(changed_file("app/convex/orders.ts", patch=f"@@ -1 +1 @@\n-{old}\n+{new}"))
         self.assertEqual(ts("async function find(ctx:Old,key:string){", "async function find(ctx:New,key:string){"), set())
         for old, new in (("  if(owner!==id)throw Error()", "  "), ("function f(a:Old){", "function f(b:Old){"),
                          ("function f(a={role:Admin}){", "function f(a={role:Member}){"),
@@ -904,7 +904,7 @@ class Rules(unittest.TestCase):
             self.assertEqual(ts(old, new), {"database"}, (old, new))
         line = "  function audit(id:string){"
         moved = f"@@ -1,3 +1,3 @@\n-{line}\n   charge(order)\n+{line}\n   }}"
-        self.assertEqual(self.codes(changed_file("app/convex/boards.ts", patch=moved)), {"database"})
+        self.assertEqual(self.codes(changed_file("app/convex/orders.ts", patch=moved)), {"database"})
 
     def test_size_leaves_out_tests_and_docs(self):
         big = [changed_file(n, 900) for n in ("app/tests/a.ts", "app/docs/a.html", "a.md")]
