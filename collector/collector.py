@@ -232,10 +232,10 @@ def strict(path):
 
 
 def setting(name):
-    value = strict(ROOT / "settings.json").get(name, False)
-    if type(value) is not bool:
-        raise ValueError(f"{name} in settings.json is neither true nor false")
-    return value
+    saved = strict(ROOT / "settings.json")
+    if set(saved) - set(SETTINGS) or any(type(value) is not bool for value in saved.values()):
+        raise ValueError("settings.json is damaged. Delete it for everything off, or fix it")
+    return saved.get(name, False)
 
 
 def held(repo, number):
@@ -244,16 +244,24 @@ def held(repo, number):
 
 def still_open(record):
     """The reasons nobody has cleared. A record is about one commit, and a new commit starts a new one."""
-    return set(record.get("why", {})) - set(record.get("cleared", {}).get("covers", []))
+    done = record.get("cleared", {})
+    return {code for code in record.get("why", {}) if code not in done.get("covers", [])
+            or not done.get("pete" if code.startswith("pete") else "by")}
+
+
+def asked(record, head):
+    """Pete's questions that go with this commit: all of its own, and any older one he hasn't answered."""
+    return {code: text for code, text in record.get("why", {}).items() if code.startswith("pete")
+            and (record["head"] == head or code in still_open(record))}
 
 
 def reserved(record, head):
     """A decision of Pete's stays his until someone clears it with his words, at the commit he saw."""
-    asked = {code: text for code, text in record.get("why", {}).items() if code.startswith("pete")}
-    if asked and record["head"] != head:
-        raise ValueError(" ".join(asked.values()) + " That was about an earlier commit, so ask again with --pete.")
-    if still_open(record).intersection(asked):
-        raise ValueError(" ".join(asked.values()) + " Clear this commit with his words first.")
+    questions = {code: text for code, text in record.get("why", {}).items() if code.startswith("pete")}
+    if questions and record["head"] != head:
+        raise ValueError(" ".join(questions.values()) + " That was about an earlier commit, so ask again with --pete.")
+    if still_open(record).intersection(questions):
+        raise ValueError(" ".join(questions.values()) + " Clear this commit with his words first.")
 
 
 def log_clearance(repo, number, record):
@@ -262,11 +270,11 @@ def log_clearance(repo, number, record):
                               **record["cleared"]}) + "\n")
 
 
-def grant(repo, number, record, by, pete=None):
-    """Pete's words settle his own questions. Whoever says it can merge settles the rest."""
+def grant(repo, number, record, by, pete=None, answers=()):
+    """Pete's words settle the question they answer. Whoever says it can merge settles what isn't his."""
     before = record.get("cleared", {})
-    covers = set(before.get("covers", [])) | {
-        code for code in record["why"] if code != "build" and (pete if code.startswith("pete") else by)}
+    covers = set(before.get("covers", [])) | set(answers) | {
+        code for code in record["why"] if by and code != "build" and not code.startswith("pete")}
     record["cleared"] = {"by": by or before.get("by"), "pete": pete or before.get("pete"),
                          "time": now().isoformat(), "covers": sorted(covers)}
     log_clearance(repo, number, record)
@@ -284,15 +292,14 @@ def unlabel(git, number, record):
     save(held(git.repo, number), record)
 
 
-def weigh(git, number, head, files, why, private, apply):
+def weigh(git, number, head, files, why, apply):
     """Hold this commit for Duet unless every reason in `why` is cleared. True means held.
 
     Nothing here reads a PR's text, labels or comments, so nothing written on GitHub can clear it.
     """
     path = held(git.repo, number)
     record = strict(path)
-    why = {**{code: text for code, text in record.get("why", {}).items() if code.startswith("pete")
-              and (record["head"] == head or code in still_open(record))}, **why}
+    why = {**asked(record, head), **why}
     if not why:
         if apply and "told" in record:
             unlabel(git, number, {**record, "why": {}})
@@ -300,6 +307,7 @@ def weigh(git, number, head, files, why, private, apply):
     if record.get("head") != head:
         record = {"head": head}
     record["why"] = why
+    private = apply and git.query("isPrivate")["isPrivate"]
     if apply and "judge" not in record and (not private or setting("judge-reads-diffs")):
         record["judge"] = rules.judge(files, decide)
     if not still_open(record):
@@ -318,8 +326,13 @@ def weigh(git, number, head, files, why, private, apply):
         git.api(f"/issues/{number}/labels", {"labels": [LABEL]}, "POST")
         body = {"body": comment(record, private)}
         if "comment" in record:
-            git.api(f"/issues/comments/{record['comment']}", body, "PATCH")
-        else:
+            try:
+                git.api(f"/issues/comments/{record['comment']}", body, "PATCH")
+            except urllib.error.HTTPError as exc:
+                if exc.code != 404:
+                    raise
+                del record["comment"]  # someone deleted it
+        if "comment" not in record:
             # shortcut: if GitHub takes the comment but its answer is lost, the next pass adds a second one.
             record["comment"] = git.api(f"/issues/{number}/comments", body, "POST")["id"]
         save(path, {**record, "told": why})
@@ -357,7 +370,7 @@ def retire(pr, path):
     if (pr["state"] != "OPEN" or pr["isDraft"]
             or READY not in {item["name"].lower() for item in pr["labels"]["nodes"]}):
         path.unlink(missing_ok=True)
-    if pr["state"] != "OPEN":
+    if pr["state"] == "MERGED":  # a closed one can be reopened, with Pete's question still open
         held(REPO, pr["number"]).unlink(missing_ok=True)
 
 
@@ -386,7 +399,7 @@ def process(git, number, apply):
             why = rules.reasons(diff["files"], build)
             if reason == "remote CI failure" and apply:
                 why["build"] += f" Advice only: {triage(pr)}."
-            if weigh(git, number, head, diff["files"], why, True, apply):
+            if weigh(git, number, head, diff["files"], why, apply):
                 return HELD
         elif reason is None and uncleared:
             return HELD  # held before the rules were turned off, so it has to be queued again
@@ -473,10 +486,16 @@ def enqueue(git, number, head):
     return f"Queued {REPO}#{number} at {head}" + (warning if stale(report, 3600) else "")
 
 
-def checks(pr):
-    ran = pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]
-    if ran and ran["state"] != "SUCCESS":
-        return "failed" if ran["state"] in ("FAILURE", "ERROR") else "pending"
+def checks(repo, pr, record):
+    """What is wrong with this commit's checks right now, for a PR the collector isn't watching."""
+    commit = pr["commits"]["nodes"][0]["commit"]
+    ran = commit["statusCheckRollup"]
+    if commit["oid"] != pr["headRefOid"] or (not ran and "build" in record.get("why", {})):
+        return "silent"  # there were some a moment ago
+    if ran and ran["state"] in ("FAILURE", "ERROR"):
+        return "failed"
+    if ran and ran["state"] != "SUCCESS" and repo != REPO:  # for HomeZero the collector waits
+        return "pending"
 
 
 def after(pr, repo, number, head):
@@ -488,9 +507,16 @@ def after(pr, repo, number, head):
 
 def ask(repo, number, head, pete):
     """Put a finished PR in front of Duet: any other repo's, or one waiting on a decision of Pete's."""
+    record = strict(held(repo, number))
+    # Each decision is its own reason, so his yes to one never covers the next.
+    why = {f"pete: {pete}": f"Pete decides: {pete}."} if pete else {}
     if not pete:
-        reserved(strict(held(repo, number)), head)
+        reserved(record, head)
     if not setting("rules"):
+        if pete:  # kept here, so nothing queues it before he answers
+            if record.get("head") != head:
+                record = {"head": head, "why": asked(record, head)}
+            save(held(repo, number), {**record, "why": {**record["why"], **why}})
         return ("The merge step is off, so nothing was posted. " +
                 ("Leave the draft and ask Pete in the thread." if pete else "Land this commit the repo's own way."))
     git = GitHub(repo)
@@ -499,43 +525,45 @@ def ask(repo, number, head, pete):
         raise ValueError("closed, or its head on GitHub isn't that commit")
     if pr["isDraft"] and not pete:
         raise ValueError("still a draft")
-    files, build = git.files(number), checks(pr)
-    # Each decision is its own reason, so his yes to one never covers the next.
-    why = {f"pete: {pete}": f"Pete decides: {pete}."} if pete else {}
+    files = git.files(number)
     if repo != REPO:
         why["repo"] = "This repo has no automatic merge." + (
             "" if pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]
             else " No check ran here, so Ship's own proof is all there is.")
-    elif build == "pending":
-        build = None  # the collector waits for it
-    why.update(rules.reasons(files, build))
-    if weigh(git, number, head, files, why, git.query("isPrivate")["isPrivate"], True):
+    why.update(rules.reasons(files, checks(repo, pr, record if record.get("head") == head else {})))
+    if weigh(git, number, head, files, why, True):
         record = strict(held(repo, number))
         return "\n".join([f"With Duet: {repo}#{number} at {head}", *record["why"].values(),
                           *(f"The judge: {line}" for line in record.get("judge", []))])
     return "Already cleared. " + after(pr, repo, number, head)
 
 
-def clear(repo, number, head, by, pete):
+def clear(repo, number, head, by, pete, question=None):
     record = strict(held(repo, number))
     if record.get("head") != head:
         raise ValueError("nothing is held at that commit")
     if not by and not pete:
         raise ValueError("say who cleared it in --by, or give Pete's own words in --pete")
+    answers = [code for code in still_open(record) if code.startswith("pete")] if pete else []
+    if question:
+        answers = [code for code in answers if code == f"pete: {question}"]
+    if pete and len(answers) != 1 and (question or answers):
+        raise ValueError("say which one he answered, exactly as asked, in --question: "
+                         + " ".join(text for code, text in record["why"].items() if code.startswith("pete")))
     git = GitHub(repo)
     pr = git.read(number)
     if pr["state"] != "OPEN" or pr["headRefOid"] != head:
         raise ValueError("closed, or a newer commit was pushed")
-    if repo != REPO:  # nothing looks at it again after this, so the checks count as they are now
-        build = checks(pr)
-        record["why"] = {**{code: text for code, text in record["why"].items() if code != "build"},
-                         **({"build": rules.BUILD[build] + "."} if build else {})}
-    grant(repo, number, record, by, pete)
+    build = checks(repo, pr, record)
+    record["why"] = {**{code: text for code, text in record["why"].items() if code != "build"},
+                     **({"build": rules.BUILD[build] + "."} if build else {})}
+    grant(repo, number, record, by, pete, answers)
     left = still_open(record)
     if left:
         return "\n".join(["Not cleared yet. Still open:", *(record["why"][code] for code in sorted(left)),
                           *(["Only a passing check settles the check. Then " + (
-                              "the next pass sees it." if repo == REPO else "run the same clear again.")]
+                              "the next pass merges it." if receipt(number).exists() and repo == REPO
+                              else "run the same clear again.")]
                             if "build" in left else []),
                           *(["Pete's question needs his own words, in --pete."]
                             if any(code.startswith("pete") for code in left) else []),
@@ -746,6 +774,7 @@ def main():
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--repo", default=REPO)
     parser.add_argument("--pete", type=words, help="queue: what he must decide. clear: his exact answer")
+    parser.add_argument("--question", type=words, help="clear: which of several questions --pete answers")
     parser.add_argument("--by", type=words, help="clear: who said it can merge")
     args = parser.parse_args()
     if args.action == "replay":
@@ -795,7 +824,7 @@ def main():
             if args.action == "hold":
                 print(hold(number))
             elif args.action == "clear":
-                print(clear(args.repo, number, head, args.by, args.pete))
+                print(clear(args.repo, number, head, args.by, args.pete, args.question))
             elif args.repo != REPO or args.pete:
                 print(ask(args.repo, number, head, args.pete))
             else:

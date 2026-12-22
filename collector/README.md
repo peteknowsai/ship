@@ -27,7 +27,7 @@ tests before anything goes live. Pausing the schedule in T3 pauses this too.
 
 ## The merge step
 
-Off by default, and then everything above works as it always has. One step turns it on, and one
+Off by default, and then every PR merges as it always has. One step turns it on, and one
 turns it off:
 
 ```sh
@@ -49,7 +49,9 @@ comment only says the reasons are in the T3 thread, where Ship prints them.
   missing build goes to Duet after two hours, and Duet can take the PR without one, which is how a
   Mac app change gets in.
 - **Pete's own decisions** need his words in `--pete`. Until then `queue` refuses the PR. His answer
-  settles only the questions asked at that commit, never the reasons that are Duet's.
+  settles only the question it answers, never the reasons that are Duet's. With several open, name
+  the one in `--question`. This holds with the merge step off too, where the question is kept on
+  this Mac and nothing is posted.
 - **Turning it off** leaves what's already held where it is. Queue it again to merge it the old way.
 
 Two more settings are off until Pete decides them. `judge-reads-diffs` lets `gemini-decision-2`

@@ -58,10 +58,11 @@ failed check, and a push that isn't the script's own needs clearing again.
 
 **A draft waiting for Pete.** Run the same `queue` command with `--pete "what he has to decide"`,
 so Duet can find it. It stays a draft until he answers. After a no, take that part out, prove the
-new commit and run the same `queue` on it. Then `clear` it with his words, or hand it over if
-nothing was posted.
+new commit and run the same `queue` on it. Then `clear` it with his words, even with the merge step
+off.
 
 **Hold.** For HomeZero run `collector.py hold NUMBER` and remove the label. For any PR turn it back
 to a draft and check that it didn't merge before you report it held. Do the same before you push
 anything to a handed-over PR, then review and prove the new commit. The script brings a queued
-branch up to date with main by itself. `collector.py status` shows the queue, what's held, and leftover worktrees.
+branch up to date with main by itself. `collector.py status` shows the queue, what's held, and
+leftover worktrees.

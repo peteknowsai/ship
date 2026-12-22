@@ -33,7 +33,7 @@ and recovery.
 - **`rules` is off by default, and off means exactly the behaviour above.** On, `rules.py` decides
   what merges by itself and `held/<repo>-<PR>.json` holds the rest for Duet. A record is about one
   commit. Nothing reads a PR's text, labels or comments to clear it, and a damaged setting or
-  record stops the PR. Tune the patterns with `replay`, and keep its hz results out of this repo.
+  record stops the PR. A question of Pete's blocks `queue` whether `rules` is on or off. Tune the patterns with `replay`, and keep its hz results out of this repo.
 - **`reconcile` reports and never removes.** T3 owns its worktrees.
 
 Checks: `python3 collector/test.py`, then `python3 collector/collector.py collect` for a

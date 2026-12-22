@@ -421,6 +421,9 @@ class Collector(unittest.TestCase):
 
 
     # The merge step. Off unless a test turns it on.
+    def off(self):
+        (c.ROOT / "settings.json").unlink(missing_ok=True)
+
     def on(self, *names):
         c.save(c.ROOT / "settings.json", {name: True for name in names or ("rules",)})
 
@@ -447,7 +450,7 @@ class Collector(unittest.TestCase):
         git = Fake(pr())
         self.assertEqual(c.collect(git, True), {7: "check or merge failed"})
         self.assertEqual(git.writes, [])
-        for damaged in ('{"rules": "on"}', '{"rules": 1}', "[]"):
+        for damaged in ('{"rules": "on"}', '{"rules": 1}', '{"rule": true}', "[1]"):
             (c.ROOT / "settings.json").write_text(damaged)
             self.assertEqual(c.collect(git, True), {7: "check or merge failed"})
         self.assertEqual(git.writes, [])
@@ -574,7 +577,7 @@ class Collector(unittest.TestCase):
         self.assertEqual(c.process(git, 7, True), c.HELD)
         self.assertIn("No build ran", git.posts[-1][2]["body"])
         c.clear(c.REPO, 7, HEAD, "Duet", "")
-        self.on("none")  # that clearance belongs to the rules, so off means the old wait
+        self.off()  # that clearance belongs to the rules, so off means the old wait
         self.assertEqual(c.process(git, 7, True), c.NO_CI)
         self.on()
         self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
@@ -594,7 +597,7 @@ class Collector(unittest.TestCase):
         self.queued()
         git = Fake(pr(), files=[self.SIGN_IN])
         c.process(git, 7, True)
-        self.on("none")
+        self.off()
         self.assertEqual(c.process(git, 7, True), c.HELD)
         c.enqueue(git, 7, HEAD)
         self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
@@ -656,11 +659,86 @@ class Collector(unittest.TestCase):
         self.on()
         with mock.patch.object(rules, "judge", return_value=[]):
             c.ask(other, 7, HEAD, "emailing people")
-            for name in ("rules", "none"):  # queueing it without the question, rules on or off
-                self.on(name)
+            for switch in (self.on, self.off):  # queueing it without the question, rules on or off
+                switch()
                 with self.assertRaises(ValueError):
                     c.ask(other, 7, HEAD, None)
         self.assertIn("Mark it ready, then merge", c.clear(other, 7, HEAD, "Duet", "Email them."))
+
+    def test_with_the_rules_off_petes_question_still_blocks_the_queue(self):
+        git = self.hub(Fake(pr(), files=["homezero/apps/web/Map.tsx"]))
+        self.assertIn("Leave the draft", c.ask(c.REPO, 7, HEAD, "deleting old records"))
+        self.assertEqual(git.posts, [])
+        with self.assertRaises(ValueError):
+            c.enqueue(git, 7, HEAD)
+        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, None, "Yes, delete them."))
+        c.enqueue(git, 7, HEAD)
+        self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+
+    def test_one_answer_never_settles_two_questions(self):
+        self.on()
+        git = self.hub(Fake(pr(), files=["homezero/apps/web/Map.tsx"]))
+        for question in ("emailing people", "deleting old records"):
+            c.ask(c.REPO, 7, HEAD, question)
+        for which in (None, "something else"):
+            with self.assertRaises(ValueError):
+                c.clear(c.REPO, 7, HEAD, "Duet", "Send the email.", which)
+        self.assertIn("deleting old", c.clear(c.REPO, 7, HEAD, "Duet", "Send the email.", "emailing people"))
+        with self.assertRaises(ValueError):
+            c.enqueue(git, 7, HEAD)
+        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, None, "Delete them."))
+
+    def test_closing_a_pr_keeps_petes_question(self):
+        self.on()
+        self.queued()
+        self.hub(Fake(pr(), files=["homezero/apps/web/Map.tsx"]))
+        c.ask(c.REPO, 7, HEAD, "deleting old records")
+        c.process(Fake(pr(state="CLOSED")), 7, True)
+        with self.assertRaises(ValueError):
+            c.enqueue(c.GitHub(), 7, HEAD)
+
+    def test_a_clearance_without_a_name_or_a_quote_is_none(self):
+        self.on()
+        self.queued()
+        git = self.hub(Fake(pr(), files=[self.SIGN_IN]))
+        c.ask(c.REPO, 7, HEAD, "emailing people")
+        record = json.loads(c.held(c.REPO, 7).read_text())
+        for cleared in ({}, {"by": "Duet"}, {"pete": "Yes."}):
+            c.save(c.held(c.REPO, 7), {**record, "cleared": {"covers": list(record["why"]), **cleared}})
+            self.assertEqual(c.process(git, 7, True), c.HELD)
+
+    def test_a_draft_held_on_a_red_build_clears_once_it_is_green(self):
+        self.on()
+        self.hub(Fake(pr(isDraft=True, state="FAILURE"), files=["homezero/apps/web/Map.tsx"]))
+        c.ask(c.REPO, 7, HEAD, "a new map screen")
+        self.assertIn("same clear again", c.clear(c.REPO, 7, HEAD, None, "Build it."))
+        self.hub(Fake(pr(isDraft=True)))
+        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, None, "Build it."))
+
+    def test_a_public_repo_never_shows_the_reasons(self):
+        self.on()
+        self.queued()
+        git = Fake(pr(), files=[self.SIGN_IN])
+        git.private = False
+        with mock.patch.object(rules, "judge", return_value=["Changes sign-in."]):
+            self.assertEqual(c.process(git, 7, True), c.HELD)
+        self.assertNotIn("sign-in", git.posts[-1][2]["body"])
+
+    def test_a_deleted_comment_is_written_again(self):
+        self.on()
+        self.queued()
+        c.process(Fake(pr(), files=[self.SIGN_IN]), 7, True)
+        git = Fake(pr(), files=[self.SIGN_IN, "homezero/schema.ts"])
+        api = git.api
+
+        def gone(path, data=None, method=None):
+            answer = api(path, data, method)
+            if method == "PATCH":
+                raise urllib.error.HTTPError(path, 404, "", None, None)
+            return answer
+        git.api = gone
+        self.assertEqual(c.process(git, 7, True), c.HELD)
+        self.assertEqual([m for m, _, _ in git.posts], ["POST", "PATCH", "POST"])
 
     def test_blank_words_are_refused(self):
         for blank in ("", "  ", "."):
@@ -682,6 +760,11 @@ class Collector(unittest.TestCase):
         for state in ("FAILURE", "PENDING"):  # as the checks are now, not when it was queued
             self.hub(Fake(pr(state=state), files=["app.py"]), other)
             self.assertIn("Only a passing check", c.clear(other, 7, HEAD, "Duet", ""))
+        bare, stale = pr(), pr()
+        bare["commits"]["nodes"][0]["commit"]["statusCheckRollup"] = None  # there was one a moment ago
+        stale["commits"]["nodes"][0]["commit"]["oid"] = NEW
+        for odd in (bare, stale):
+            self.assertIn("Only a passing check", c.clear(other, 7, HEAD, "Duet", "") if self.hub(Fake(odd), other) else "")
         self.hub(git, other)
         self.assertIn(f"Merge exactly {HEAD}", c.clear(other, 7, HEAD, "Duet", ""))
         self.assertIn(f"Merge exactly {HEAD}", c.ask(other, 7, HEAD, ""))  # asking twice is harmless
