@@ -693,7 +693,7 @@ class Collector(unittest.TestCase):
         self.queued()
         self.hub(Fake(pr(), files=["homezero/apps/web/Map.tsx"]))
         c.ask(c.REPO, 7, HEAD, "deleting old records")
-        c.process(Fake(pr(state="CLOSED")), 7, True)
+        self.assertEqual(c.process(Fake({**pr(), "state": "CLOSED"}), 7, True), "draft or closed")
         with self.assertRaises(ValueError):
             c.enqueue(c.GitHub(), 7, HEAD)
 
