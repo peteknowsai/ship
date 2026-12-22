@@ -2,8 +2,7 @@
 
 ## Launch settings
 
-In T3 use `delegate_task` and always pass the full `target`. A HomeZero review launched without
-one ran on the wrong provider and had to be redone. Use `isolation: "worktree"` for a helper that writes code while you do.
+In T3 use `delegate_task` and always pass the full `target`, or it runs on the wrong provider. Use `isolation: "worktree"` for a helper that writes code while you do.
 
 | | `providerInstanceId` | `model` | `options` |
 | --- | --- | --- | --- |
@@ -18,36 +17,18 @@ Quotas are weekly and separate. When one model has run out, tell Pete and say wh
 
 ## Where the claims come from
 
-Checked 2026-12-21. Weigh these, and trust what you see on the job over them. Most published
-tests predate Opus 5.6 and used 5.5. Vendor numbers are marked.
+Checked 2026-12-21. Trust what you see on the job over them. Most published tests used Opus 5.5.
 
-**Opus 5.6**
-- FrontierCode 2.0 coding: 56% at medium effort and 57.6% at xhigh, against 46.2% for Neon and
-  44.1% for Astra. [Anthropic's numbers](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6)
-- As a reviewer, Opus 5.5 found 80 of 130 known bugs, the fewest of four models, in the least
-  time and with the fewest comments. [Qodex, 35 real PRs](https://qodex.ai/blog/gpt-6-3-astra-review)
-
-**Astra 6.3**
-- Browser and computer use is Pete's call from experience. No head-to-head with the other two
-  was found.
-- 95 of the same 130 bugs, with 803 comments to read against Neon's 393.
-- Best of the models tested at planning a fix, 88.5%, and well behind Opus 5.5 at writing it, 65%
-  against 83%. [Bito, two long tasks](https://bito.ai/blog/gpt-6-3-astra-vs-claude-opus-5-5-fable-5-2-gemini-4-neon/)
-- As a reviewer on 8 of our own ships, 41 real findings and no false ones.
-
-**Neon**
-- 97 of the 130 bugs, the most, and 47 of the 52 serious ones. A review takes about 10 minutes.
-- Finding and fixing bugs nobody reported: 39% against 10% for Opus 5.5 in each vendor's own
-  tools, 12.8% against 3.6% in shared ones.
+- **Reviewing**, 130 known bugs in 35 real PRs: Neon found 97 (47 of the 52 serious ones, in about
+  10 minutes), Astra 95 with twice the comments to read, Opus 5.5 80, the fewest. Neon and Astra
+  together found 104. [Qodex](https://qodex.ai/blog/gpt-6-3-astra-review). On 8 of our own ships
+  Astra had 41 real findings and no false ones.
+- **Coding**, FrontierCode 2.0: Opus 5.6 56%, Neon 46.2%, Astra 44.1%.
+  [Anthropic's numbers](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6)
+- **Planning a fix, then writing it**: Astra 88.5% and 65%. Opus 5.5 wrote 83%, Neon 63%. Neon came
+  last of four on page design.
+  [Bito, two long tasks](https://bito.ai/blog/gpt-6-3-astra-vs-claude-opus-5-5-fable-5-2-gemini-4-neon/)
+- **Finding and fixing unreported bugs, and very long text**: Neon, by a wide margin.
   [Google's numbers](https://deepmind.google/models/model-cards/gemini-4-neon/)
-- Following links through very long text: 95% against 67% for Opus 5.5. It takes about a million
-  tokens, plus images, audio and video. Google's numbers.
-- Multi-step office-style automation: 71% against 63% for Opus 5.6 and 45% for Astra.
-  Anthropic's numbers.
-- Speeding up code is Pete's experience, and one reviewer's. No benchmark was found for it.
-- Behind Opus 5.5 at writing the change, 63% against 83%, and in very long sessions. Last of
-  four on page design.
-
-**Together**
-- Neon and Astra found 104 of the 130 bugs between them.
-- On a very small page, one model working alone took half as long as the same model leading two.
+- Astra in a browser and Neon on slow code are Pete's experience. No benchmark was found.
+- On a very small page, one model alone took half as long as the same model leading two.

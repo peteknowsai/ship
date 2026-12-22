@@ -1,8 +1,7 @@
 # Repository contract
 
 Use the target repo's commands and base branch. Recheck its instructions when the
-base changes. Paths under `scripts/` below are relative to the installed skill.
-Run [branch-db.py](../scripts/branch-db.py) with the absolute worktree path after
+base changes. `scripts/` below is in the installed skill. Run [branch-db.py](../scripts/branch-db.py) with the absolute worktree path after
 its subcommand. Only provision resources within the task's authorization.
 
 ## Checkout
@@ -14,15 +13,15 @@ the primary branch or work by path from another thread. A helper's own T3 worktr
 - **Attached.** Reuse this task's worktree and its actual branch, including a T3-generated name.
   Preserve unrelated edits. If HEAD is detached, create a task branch there only if the intended
   branch is free.
-- **Before a handoff.** Check for existing work, including untracked files, because a handoff
-  starts from a ref and leaves them behind. If it would omit needed edits, the branch is taken or
-  another task owns the checkout, find the original work, report the conflict and preserve both.
+- **Before a handoff.** It starts from a ref and leaves untracked files behind. If it would omit
+  needed edits, the branch is taken or another task owns the checkout, find the original work,
+  report the conflict and preserve both.
 - **Fresh branch in a local thread.** Call `t3_worktree_handoff` last in the turn. Set `branch` to
   a fresh name and `baseRef` to the repo's designated base (default `origin/<default>` with
   `startFromOrigin: true`, or local main and `false` without a remote). Keep setup enabled. In
   `continuationPrompt` resume Ship with the request and approval limits. On continuation recheck
-  the attachment, base commit and setup. If the handoff fails, inspect the status and report the
-  blocker instead of retrying in a loop or creating a checkout in the shell.
+  the attachment, base commit and setup. If it fails, report the blocker instead of retrying in a
+  loop or creating a checkout in the shell.
 
 Outside T3 reuse the task's linked checkout, or create one from the designated base with Git.
 
@@ -31,17 +30,15 @@ tools in T3. Link it and reuse it throughout. Skip this when Pete asked for loca
 repo lands without PRs.
 
 Where these references name a stage, set it with [stage.sh](../scripts/stage.sh)
-`<worktree> <stage>`. It writes `.ship-stage`, which Pete's status line and worktree cleanup outside
-T3 read, and the agents' Chrome must not be used from a worktree that has one. Delete it when the
-run ends, wherever Pete asked it to stop.
+`<worktree> <stage>`. It writes `.ship-stage`, which Pete's status line and cleanup outside T3
+read. Never use the agents' Chrome from a worktree that has one. Delete it when the run ends.
 
 ## Setup
 
-- Check whether T3 started a setup action. Wait for it and verify the result
-  before installing anything. If needed run the repo's frozen dependency install.
-  T3 can skip Worktrunk hooks, so check required local configuration explicitly. Keep
-  ignored environment files local. Pass them to the tool that needs them. Check
-  that inherited variables don't point this branch to another checkout's server.
+- Wait for any setup action T3 started and verify it before installing anything. If needed
+  run the repo's frozen dependency install. T3 can skip Worktrunk hooks, so check required
+  local configuration. Keep ignored environment files local. Check that inherited variables
+  don't point this branch to another checkout's server.
 - For `backend: copy` (the default with `convex.json`), run
   `scripts/branch-db.py up <worktree> [app-dir]` for each app before server startup
   or any data writes. Confirm the new dev target. Until then the worktree may
@@ -62,18 +59,18 @@ run ends, wherever Pete asked it to stop.
 
 ## Landing
 
-1. Check what merging sets off, including `live:` and `deploy:`. If [Ship](../SKILL.md)
-   or the repo's own rules give a reason to wait, leave the draft and tell Pete what
-   merging would do. Honor `release:` only on “release now”.
-2. **Collector first.** In a collector repo follow [Ship commands](commands.md) from
-   here and stop once the PR is queued. The collector updates the branch from main
-   itself. Skip the steps below, except the cleanup limits in the last one.
+1. Check what merging sets off, including `live:`, `deploy:` and anything that goes live by its
+   own step. If [Ship](../SKILL.md) or the repo's own rules give a reason to wait, leave the
+   draft and tell Pete what merging would do. Honor `release:` only on “release now”.
+2. **Hand it over** as in [Ship commands](commands.md). Go on from here only when the script says
+   the merge step is off or the PR is cleared, and never for HomeZero. With no PR to hand over,
+   and `collector.py status` showing `rules: on`, ask Duet in the thread first.
 3. Confirm the target, branch head, diff and required checks. If the base moved,
    integrate according to the repo's policy, repeat affected review and QA, and
    rerun full gates on the integrated tree.
 4. Mark the PR ready and the stage `land`. Merge only the exact commit you proved, by its
    SHA. If anything else was pushed, turn the PR back to a draft, review and prove it, and
-   start again at step 1. A repo's landing script owns
+   start again. A repo's landing script owns
    integration, including when it merges the PR itself. Run it from the required checkout
    on the pushed head. Never follow it with a second merge. With `land: direct`, rebase, recheck
    and fast-forward the target without a PR. Otherwise use the repo's PR flow
@@ -84,7 +81,6 @@ run ends, wherever Pete asked it to stop.
    revision and run `smoke: main` where declared. Restart a configured
    `worker:` only when idle. Report merged and live separately.
 6. Preserve evidence, stop only this run's services, release its temporary resources
-   and remove its marker. Leave T3 worktrees and local branches to T3, even after
-   merge or settlement. Skip checkout removal and pruning in repo cleanup recipes.
-   Outside T3 only remove a clean checkout created by this run, from outside it,
-   after confirming the exact head landed. Preserve app-managed and sibling work.
+   and remove its marker. Leave T3 worktrees and local branches to T3, even after merge,
+   whatever a repo's cleanup recipe says. Outside T3 only remove a clean checkout created
+   by this run, from outside it, after confirming the exact head landed.

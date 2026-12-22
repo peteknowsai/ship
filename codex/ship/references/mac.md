@@ -12,9 +12,8 @@ borrowed Mac VM, a clean headless Mac with none of his logins, apps or permissio
 `~/Projects/ship/plugins/ship/skills/pipeline/scripts/mac-vm.sh` runs it, unsandboxed, from
 the ship's worktree, which holds the slot:
 
-1. `borrow --wait` as a background Bash call: it first waits up to 20 minutes for the load
-   to fall under the core count (`wait-load.sh`), then up to 8 for a slot, past the tool's
-   10-minute limit. It prints `SLOT=<n>`, and borrowing again from the same worktree hands
+1. `borrow --wait` as a background Bash call: it can wait 28 minutes, for the load and then a
+   slot, past the tool's 10-minute limit. It prints `SLOT=<n>`, and borrowing again from the same worktree hands
    back that slot.
 2. Build the branch's app against a localhost port of the worktree's server, never a
    `*.localhost` name on :80, which the VM can't take.
@@ -22,8 +21,7 @@ the ship's worktree, which holds the slot:
    agent-desktop: `open -g` the app, `agent-desktop snapshot --app <name> -i`, then `click` or
    `set-value` on a ref exactly as the snapshot's `ref_id` prints it (`click
    @s2r8zyd7kmosvb:e9`), and `shot <n> <png>` to see the whole screen.
-4. `return <n>` the moment the walk ends, pass or fail: an abandoned VM keeps running, and
-   only after two idle hours can another ship's borrow take its slot and delete it.
+4. `return <n>` the moment the walk ends, pass or fail: an abandoned VM blocks others for two hours.
 
 What the VM taught:
 
@@ -36,27 +34,24 @@ What the VM taught:
   top-right for the walk: `dismiss-all-notifications` is refused by policy, and
   `dismiss-notification <i>` from `list-notifications` needs `--expected-title`.
 - The app's first load can raise macOS's "find devices on local networks" prompt over its
-  window, and it swallows what's typed next (cel-139's first sign-in code): snapshot before
-  typing, and Allow it from the keyboard, `agent-desktop press tab --headed`, a snapshot to see Allow
-  focused and not Don't Allow, then `press space --headed`: app-look's clicks on Allow went unheard at 2x and 1.875x of the shot. `type`
-  takes `<ref> "<text>"` and has no `--app`.
+  window, and it swallows what's typed next: snapshot before typing, and Allow it from the
+  keyboard, since clicks go unheard: `agent-desktop press tab --headed`, a snapshot to see Allow
+  focused and not Don't Allow, then `press space --headed`.
+- `type` takes `<ref> "<text>"` and has no `--app`.
 - Never `osascript` there: its Automation prompt hangs the command.
 
 ## A rig on Pete's Mac
 
 A rig's own windows are on his screen too, `orderBack` or not, until torn down: open them just
-before the steps that need them and tear them down right after (CEL-222's live-node test
-windows sat over his terminal until he asked). A window level under `.normal` hides them from
+before the steps that need them and tear them down right after. A window level under `.normal` hides them from
 CGWindowList, which the capture needs, so that is no way out.
 
 A Chrome it needs, an extension under test included, is Chrome for Testing launched by the
 global rule (`open -g -n -a <app> --args --no-startup-window --use-mock-keychain
 --load-extension=<dir>`), never his Chrome.
 
-A rig a run had to build (CEL-198 built a relaunch script and a live-test fixture, and it
-found six real bugs) goes into the repo's checks skill, so the next run starts from it.
+A rig a run had to build goes into the repo's checks skill, so the next run starts from it.
 
 **Check the lock before a step that captures the Mac's screen**: `ioreg -n Root -d1 | grep -q
-'"CGSSessionScreenIsLocked"=Yes'` means locked, and a capture then hangs (CEL-198's
-`Page.captureScreenshot` sat over 60 s). Locked parks that step with `needs input:` "unlock
+'"CGSSessionScreenIsLocked"=Yes'` means locked, and a capture then hangs. Locked parks that step with `needs input:` "unlock
 the Mac"; steps that capture nothing still run.
