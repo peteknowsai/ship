@@ -16,6 +16,7 @@ from unittest import mock
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
 import collector as c
+import rules
 
 HEAD, BASE, NEW, MERGED = "a" * 40, "b" * 40, "c" * 40, "d" * 40
 
@@ -51,25 +52,42 @@ def pr(head=HEAD, runs=None, state="SUCCESS", **over):
     return data
 
 
+def changed_file(name, lines=2, status="modified", patch="@@ -1 +1 @@\n-a\n+b", **over):
+    return {"filename": name, "status": status, "additions": lines, "deletions": 0, "patch": patch, **over}
+
+
 class Fake:
     """Answers only the exact calls the collector should make. Anything else is an error."""
 
     def __init__(self, *reads, files=("homezero/app.ts",), behind=0, parents=(HEAD, BASE), queue=(7,)):
-        self.reads, self.files, self.behind = list(reads), files, behind
+        self.reads, self.changes, self.behind = list(reads), files, behind
         self.parents, self.queue, self.writes = parents, queue, []
+        self.repo, self.private, self.posts, self.refuses = c.REPO, True, [], None
 
     def queued(self):
         return list(self.queue)
+
+    def query(self, fields):
+        assert fields == "isPrivate"
+        return {"isPrivate": self.private}
+
+    def files(self, number=7):
+        return [f if isinstance(f, dict) else changed_file(f) for f in self.changes]
 
     def read(self, number):
         return copy.deepcopy(self.reads.pop(0) if len(self.reads) > 1 else self.reads[0])
 
     def api(self, path, data=None, method=None):
+        if path.startswith("/issues/"):
+            self.posts.append((method, path, data))
+            if self.refuses:
+                raise self.refuses
+            return {"id": 99}
         if method is None:
             base, head = path.removeprefix("/compare/").removesuffix("?per_page=1").split("...")
             assert base in (BASE, NEW) and head in (HEAD, NEW), path
             return {"status": "diverged" if self.behind else "ahead", "behind_by": self.behind,
-                    "files": [f if isinstance(f, dict) else {"filename": f} for f in self.files]}
+                    "files": self.files()}
         self.writes.append((method, path, data))
         if (method, path) == ("POST", "/merges"):
             assert data["base"] == "feat/x" and data["head"] == BASE, data
@@ -91,6 +109,7 @@ class Collector(unittest.TestCase):
             return self.delivers
         for target, value in (("ROOT", self.home / "state"), ("notify", notify), ("reconcile", lambda: []),
                               ("T3_DB", self.home / "t3.sqlite"),
+                              ("decide", mock.Mock(side_effect=AssertionError("asked the model"))),
                               ("advise", mock.Mock(side_effect=AssertionError("asked the model")))):
             patch = mock.patch.object(c, target, value)
             patch.start()
@@ -193,7 +212,7 @@ class Collector(unittest.TestCase):
         files = ["AGENTS.md", "homezero/docs/a.html", ".gitignore", ".claude/skills"]
         self.assertTrue(c.process(Fake(docs, files=files), 7, True).startswith("merged"))
         for files in (["AGENTS.md", ".github/workflows/promote.yml"], [".github/a.md"], [], ["homezero/mac/a.swift"],
-                      [{"filename": "a.md", "previous_filename": "homezero/app.ts"}], ["a.md"] * 300):
+                      [changed_file("a.md", previous_filename="homezero/app.ts")], ["a.md"] * 300):
             self.queued()
             self.assertEqual(c.process(Fake(docs, files=files), 7, True), c.NO_CI)
 
@@ -399,6 +418,551 @@ class Collector(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.enqueue(Fake(pr(head=NEW)), 7, HEAD)
         self.assertFalse(c.receipt(7).exists())
+
+
+    # The merge step. Off unless a test turns it on.
+    def off(self):
+        (c.ROOT / "settings.json").unlink(missing_ok=True)
+
+    def on(self, *names):
+        c.save(c.ROOT / "settings.json", {name: True for name in names or ("rules",)})
+
+    def hub(self, git, repo=c.REPO):
+        git.repo = repo
+        patch = mock.patch.object(c, "GitHub", lambda repo=c.REPO: git)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return git
+
+    SIGN_IN = "homezero/web/login.ts"
+    BIG = changed_file("homezero/web/Map.tsx", 900)
+
+    def test_with_the_rules_off_everything_merges_as_before(self):
+        for files in ([self.SIGN_IN], [self.BIG]):
+            self.queued()
+            git = Fake(pr(), files=files)
+            self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+            self.assertEqual(git.posts, [])
+
+    def test_a_damaged_setting_merges_nothing(self):
+        self.queued()
+        (c.ROOT / "settings.json").write_text("{")
+        git = Fake(pr())
+        self.assertEqual(c.collect(git, True), {7: "check or merge failed"})
+        self.assertEqual(git.writes, [])
+        for damaged in ('{"rules": "on"}', '{"rules": 1}', '{"rule": true}', "[1]"):
+            (c.ROOT / "settings.json").write_text(damaged)
+            self.assertEqual(c.collect(git, True), {7: "check or merge failed"})
+        self.assertEqual(git.writes, [])
+
+    def test_a_small_plain_change_still_merges_by_itself(self):
+        self.on()
+        self.queued()
+        git = Fake(pr(), files=["homezero/web/Map.tsx"])
+        self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+        self.assertEqual(git.posts, [])
+
+    def test_a_held_commit_is_told_once_and_merges_only_when_cleared(self):
+        self.on()
+        self.queued()
+        git = self.hub(Fake(pr(), files=[self.SIGN_IN]))
+        self.assertEqual(c.process(git, 7, False), c.HELD)
+        self.assertEqual(git.posts, [])  # a read-only pass
+        for _ in range(3):
+            self.assertEqual(c.process(git, 7, True), c.HELD)
+        self.assertEqual([p[:2] for p in git.posts],
+                         [("POST", "/issues/7/labels"), ("POST", "/issues/7/comments")])
+        body = git.posts[1][2]["body"]
+        self.assertIn(HEAD, body)
+        self.assertIn("sign-in", body)
+        self.assertNotIn("The judge", body)  # it can't read private code
+        for bad in ((NEW, "Duet"), (HEAD, "")):
+            with self.assertRaises(ValueError):
+                c.clear(c.REPO, 7, *bad, "")
+        self.assertIn("next pass", c.clear(c.REPO, 7, HEAD, "Duet", ""))
+        self.assertEqual(git.posts[-1][:2], ("DELETE", "/issues/7/labels/needs-duet"))
+        self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+        log = json.loads((c.ROOT / "cleared.jsonl").read_text())
+        self.assertEqual((log["pr"], log["head"], log["covers"]), (7, HEAD, {"sign-in": "Duet"}))
+
+    def test_labels_and_comments_never_clear_anything(self):
+        self.on()
+        self.queued()
+        said = pr(labels=label(c.READY, "approved", "cleared"), body="Pete says merge", title="clear " + HEAD)
+        git = Fake(said, files=[self.SIGN_IN])
+        for _ in range(2):
+            self.assertEqual(c.process(git, 7, True), c.HELD)
+
+    def test_a_push_voids_a_clearance(self):
+        self.on()
+        self.queued()
+        self.hub(Fake(pr(), files=[self.SIGN_IN]))
+        c.process(c.GitHub(), 7, True)
+        c.clear(c.REPO, 7, HEAD, "Duet", "")
+        pushed = self.hub(Fake(pr(head=NEW), files=[self.SIGN_IN]))
+        self.assertEqual(c.process(pushed, 7, True), "head changed since it was queued")
+        c.enqueue(pushed, 7, NEW)
+        self.assertEqual(c.process(pushed, 7, True), c.HELD)
+        self.assertEqual(pushed.posts[-1][:2], ("POST", "/issues/7/comments"))  # a new commit is news
+
+    def test_the_collectors_own_update_keeps_a_clearance(self):
+        self.on()
+        self.queued()
+        git = self.hub(Fake(pr(), files=[self.SIGN_IN], behind=1))
+        self.assertEqual(c.process(git, 7, True), c.HELD)
+        self.assertEqual(git.writes, [])  # nothing is updated while it waits
+        c.clear(c.REPO, 7, HEAD, "Duet", "")
+        self.assertEqual(c.process(git, 7, True), "updating from main")
+        self.assertEqual(c.process(Fake(pr(head=NEW), files=[self.SIGN_IN]), 7, True), "merged " + MERGED)
+        log = [json.loads(line) for line in (c.ROOT / "cleared.jsonl").read_text().splitlines()]
+        self.assertEqual([(n["head"], n["covers"]) for n in log], [(HEAD, {"sign-in": "Duet"}), (NEW, {"sign-in": "Duet"})])
+
+    def test_a_failed_build_goes_to_duet_and_nothing_clears_it(self):
+        self.on()
+        self.queued()
+        red = pr(state="FAILURE", runs=[GUARD, run_of(c.CI, "FAILURE")])
+        with mock.patch.object(c, "triage", return_value="Investigate"):
+            git = self.hub(Fake(red, files=["homezero/web/Map.tsx"]))
+            self.assertEqual(c.process(git, 7, True), c.HELD)
+            self.assertIn("Investigate", git.posts[-1][2]["body"])
+            self.assertIn("Only a passing check", c.clear(c.REPO, 7, HEAD, "Duet", ""))
+            self.assertEqual(c.process(git, 7, True), c.HELD)
+        # A rerun that passes needs nobody, even when main has moved.
+        green = Fake(pr(), files=["homezero/web/Map.tsx"], behind=1)
+        self.assertEqual(c.process(green, 7, True), "updating from main")
+        self.assertEqual(green.posts, [("DELETE", "/issues/7/labels/needs-duet", None)])
+        self.assertEqual(json.loads(c.receipt(7).read_text())["head"], NEW)
+
+    def test_a_check_that_flips_edits_the_one_comment(self):
+        self.on()
+        self.queued()
+        red, plain = pr(state="FAILURE"), ["homezero/web/Map.tsx"]
+        with mock.patch.object(c, "triage", return_value="x"):
+            git = Fake(red, files=plain)
+            c.process(git, 7, True)
+            c.process(Fake(pr(), pr(state="PENDING"), files=plain), 7, True)  # green, then not at the last look
+            again = Fake(red, files=plain)
+            self.assertEqual(c.process(again, 7, True), c.HELD)
+        self.assertEqual([p[0] for p in again.posts], ["POST", "PATCH"])  # the label is back, and no second comment
+
+    def test_no_checks_at_all_goes_to_duet_and_nothing_clears_it(self):
+        self.queued()
+        bare = pr()
+        bare["commits"]["nodes"][0]["commit"]["statusCheckRollup"] = None
+        git = self.hub(Fake(bare, files=["homezero/web/Map.tsx"]))
+        self.later(3)
+        self.assertEqual(c.process(git, 7, True), c.NO_CHECKS)  # rules off, as before
+        self.on()
+        self.assertEqual(c.process(git, 7, True), c.HELD)
+        self.assertIn("Only a passing check", c.clear(c.REPO, 7, HEAD, "Duet", ""))
+        self.assertEqual(c.process(git, 7, True), c.HELD)
+
+    def test_a_new_reason_edits_the_one_comment(self):
+        self.on()
+        self.queued()
+        git = self.hub(Fake(pr(), files=[self.SIGN_IN]))
+        c.process(git, 7, True)
+        c.clear(c.REPO, 7, HEAD, "Duet", "")
+        red = Fake(pr(state="FAILURE"), files=[self.SIGN_IN])
+        with mock.patch.object(c, "triage", return_value="x"):
+            self.assertEqual(c.process(red, 7, True), c.HELD)
+        self.assertEqual(red.posts[-1][:2], ("PATCH", "/issues/comments/99"))
+
+    def test_a_missing_build_waits_then_goes_to_duet(self):
+        self.on()
+        self.queued()
+        git = self.hub(Fake(pr(runs=[GUARD]), files=["homezero/mac/Main.swift"]))
+        self.assertEqual(c.process(git, 7, True), c.NO_CI)
+        self.later(3)
+        self.assertEqual(c.process(git, 7, True), c.HELD)
+        self.assertIn("No build ran", git.posts[-1][2]["body"])
+        c.clear(c.REPO, 7, HEAD, "Duet", "")
+        self.off()  # that clearance belongs to the rules, so off means the old wait
+        self.assertEqual(c.process(git, 7, True), c.NO_CI)
+        self.on()
+        self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+
+    def test_a_passing_failure_does_not_undo_a_clearance_without_a_build(self):
+        self.on()
+        self.queued()
+        bare = pr(runs=[GUARD])
+        git = self.hub(Fake(bare, files=["homezero/mac/Main.swift"]))
+        self.later(3)
+        c.process(git, 7, True)
+        c.clear(c.REPO, 7, HEAD, "Duet", "")
+        with mock.patch.object(c, "triage", return_value="x"):
+            self.assertEqual(c.process(Fake(pr(state="FAILURE"), files=["homezero/mac/Main.swift"]), 7, True), c.HELD)
+        self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+
+    def test_an_unposted_comment_is_tried_again(self):
+        self.on()
+        self.queued()
+        git = Fake(pr(), files=[self.SIGN_IN])
+        git.refuses = OSError("offline")
+        self.assertEqual(c.collect(git, True), {7: "check or merge failed"})
+        git.refuses = None
+        self.assertEqual(c.collect(git, True), {7: c.HELD})
+        self.assertEqual(git.posts[-1][:2], ("POST", "/issues/7/comments"))
+
+    def test_turning_the_rules_off_does_not_release_what_was_held(self):
+        self.on()
+        self.queued()
+        git = Fake(pr(), files=[self.SIGN_IN])
+        c.process(git, 7, True)
+        self.off()
+        self.assertEqual(c.process(git, 7, True), c.HELD)
+        c.enqueue(git, 7, HEAD)
+        self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+
+    def test_a_decision_of_petes_needs_his_words(self):
+        self.on()
+        draft = self.hub(Fake(pr(isDraft=True), files=["homezero/web/Map.tsx"]))
+        self.assertIn("Pete decides: a new map screen", c.ask(c.REPO, 7, HEAD, "a new map screen"))
+        ready = self.hub(Fake(pr(), files=["homezero/web/Map.tsx"]))
+        for head in (HEAD, NEW):  # not by queueing it anyway, nor with another commit
+            with self.assertRaises(ValueError):
+                c.enqueue(self.hub(Fake(pr(head=head))), 7, head)
+        self.hub(ready)
+        self.assertIn("his own words", c.clear(c.REPO, 7, HEAD, "Duet", ""))
+        with self.assertRaises(ValueError):
+            c.enqueue(ready, 7, HEAD)
+        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, "Duet", "Build the map.", "a new map screen"))
+        c.enqueue(ready, 7, HEAD)
+        self.assertEqual(c.process(ready, 7, True), "merged " + MERGED)
+        self.assertEqual(len(draft.posts), 2)
+
+    def test_his_yes_to_one_thing_never_covers_the_next(self):
+        self.on()
+        self.hub(Fake(pr(), files=["homezero/web/Map.tsx"]))
+        c.ask(c.REPO, 7, HEAD, "whether to try it first")
+        c.clear(c.REPO, 7, HEAD, "Duet", "Skip it.", "whether to try it first")
+        self.assertIn("deleting old records", c.ask(c.REPO, 7, HEAD, "deleting old records"))
+        with self.assertRaises(ValueError):
+            c.enqueue(c.GitHub(), 7, HEAD)
+        both = self.hub(Fake(pr(head=NEW), files=["homezero/web/Map.tsx"]))
+        c.ask(c.REPO, 7, NEW, "a new color")  # an open question follows the PR to its next commit
+        self.assertIn("deleting old records", both.posts[-1][2]["body"])
+
+    def test_petes_answer_settles_his_question_and_not_duets(self):
+        self.on()
+        git = self.hub(Fake(pr(), files=[self.SIGN_IN]))
+        c.ask(c.REPO, 7, HEAD, "emailing people")
+        self.assertIn("needs Duet to say", c.clear(c.REPO, 7, HEAD, None, "Yes, email them.", "emailing people"))
+        c.enqueue(git, 7, HEAD)
+        self.assertEqual(c.process(git, 7, True), c.HELD)
+        self.assertIn("next pass", c.clear(c.REPO, 7, HEAD, "Duet", None))
+        self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+        last = json.loads((c.ROOT / "cleared.jsonl").read_text().splitlines()[-1])
+        self.assertEqual(last["covers"], {"sign-in": "Duet", "pete: emailing people": "Yes, email them."})
+
+    def test_after_petes_no_the_new_commit_needs_no_second_answer(self):
+        self.on()
+        self.hub(Fake(pr(isDraft=True), files=["homezero/web/Map.tsx"]))
+        c.ask(c.REPO, 7, HEAD, "emailing people")
+        git = self.hub(Fake(pr(head=NEW), files=["homezero/web/Map.tsx"]))
+        c.ask(c.REPO, 7, NEW, "emailing people")
+        self.assertIn("queue it", c.clear(c.REPO, 7, NEW, None, "Not the email, no.", "emailing people"))
+        c.enqueue(git, 7, NEW)
+
+    def test_a_draft_waiting_for_pete_is_never_told_to_land(self):
+        other = "peteknowsai/demo"
+        self.hub(Fake(pr(isDraft=True), files=["app.py"]), other)
+        self.assertIn("Leave the draft", c.ask(other, 7, HEAD, "emailing people"))
+        self.on()
+        with mock.patch.object(rules, "judge", return_value=[]):
+            c.ask(other, 7, HEAD, "emailing people")
+            for switch in (self.on, self.off):  # queueing it without the question, rules on or off
+                switch()
+                with self.assertRaises(ValueError):
+                    c.ask(other, 7, HEAD, None)
+        self.assertIn("Mark it ready, then merge", c.clear(other, 7, HEAD, "Duet", "Email them.", "emailing people"))
+
+    def test_with_the_rules_off_petes_question_still_blocks_the_queue(self):
+        git = self.hub(Fake(pr(), files=["homezero/web/Map.tsx"]))
+        self.assertIn("Leave the draft", c.ask(c.REPO, 7, HEAD, "deleting old records"))
+        self.assertEqual(git.posts, [])
+        with self.assertRaises(ValueError):
+            c.enqueue(git, 7, HEAD)
+        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, None, "Yes, delete them.", "deleting old records"))
+        c.enqueue(git, 7, HEAD)
+        self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+
+    def test_a_question_about_a_later_commit_holds_the_earlier_one_too(self):
+        self.queued()
+        self.hub(Fake(pr(head=NEW)))
+        c.ask(c.REPO, 7, NEW, "deleting old records")
+        for switch in (self.off, self.on):  # the branch is put back to the commit already in the queue
+            switch()
+            self.assertEqual(c.process(Fake(pr(), files=["homezero/web/Map.tsx"]), 7, True), c.HELD)
+
+    def test_turning_the_rules_on_after_petes_question_still_asks_duet(self):
+        other = "peteknowsai/demo"
+        self.hub(Fake(pr(), files=["app.py"]), other)
+        c.ask(other, 7, HEAD, "emailing people")
+        self.on()
+        with mock.patch.object(rules, "judge", return_value=[]):
+            with self.assertRaises(ValueError):
+                c.clear(other, 7, HEAD, None, "Yes.", "emailing people")
+            c.ask(other, 7, HEAD, "emailing people")
+        self.assertIn("needs Duet", c.clear(other, 7, HEAD, None, "Yes.", "emailing people"))
+
+    def test_green_checks_that_vanish_are_not_green(self):
+        self.on()
+        other, bare = "peteknowsai/demo", pr()
+        bare["commits"]["nodes"][0]["commit"]["statusCheckRollup"] = None
+        with mock.patch.object(rules, "judge", return_value=[]):
+            self.hub(Fake(pr(), files=["app.py"]), other)
+            c.ask(other, 7, HEAD, None)
+            self.hub(Fake(bare, files=["app.py"]), other)
+            self.assertIn("Only a passing check", c.clear(other, 7, HEAD, "Duet", None))
+            c.held(other, 7).unlink()
+            self.assertIn("No check ran", c.ask(other, 7, HEAD, None))  # a repo that never had any
+            self.assertIn("Merge exactly", c.clear(other, 7, HEAD, "Duet", None))
+
+    def test_clearing_a_draft_never_says_it_will_merge_by_itself(self):
+        self.on()
+        self.queued()
+        self.hub(Fake(pr(head=NEW, isDraft=True), files=["homezero/web/Map.tsx"]))
+        c.ask(c.REPO, 7, NEW, "a new map screen")
+        self.assertIn("Mark it ready", c.clear(c.REPO, 7, NEW, None, "Yes.", "a new map screen"))
+
+    def test_an_answer_does_not_follow_the_pr_to_a_new_commit(self):
+        plain = ["homezero/web/Map.tsx"]
+        for switch in (self.off, self.on):
+            switch()
+            c.held(c.REPO, 7).unlink(missing_ok=True)
+            git = self.hub(Fake(pr(), files=plain))
+            c.ask(c.REPO, 7, HEAD, "deleting old records")
+            c.clear(c.REPO, 7, HEAD, None, "Yes.", "deleting old records")
+            c.enqueue(git, 7, HEAD)
+            git = self.hub(Fake(pr(head=NEW), files=plain))
+            with self.assertRaises(ValueError):
+                c.enqueue(git, 7, NEW)
+            c.ask(c.REPO, 7, NEW, "a new color")  # asking something else doesn't drop it
+            c.clear(c.REPO, 7, NEW, None, "Blue.", "a new color")
+            with self.assertRaises(ValueError):
+                c.enqueue(git, 7, NEW)
+            c.clear(c.REPO, 7, NEW, None, "No.", "deleting old records")
+            # The branch goes back to the first commit, which he said no to after it was queued.
+            self.assertEqual(c.process(Fake(pr(), files=plain), 7, True), c.HELD)
+
+    def test_queueing_with_the_rules_off_keeps_petes_answer_and_nothing_else(self):
+        self.on()
+        git = self.hub(Fake(pr(), files=[self.SIGN_IN]))
+        c.ask(c.REPO, 7, HEAD, "emailing people")
+        c.clear(c.REPO, 7, HEAD, "Duet", "Yes.", "emailing people")
+        self.off()
+        with mock.patch.object(c, "save", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            c.enqueue(git, 7, HEAD)
+        self.assertIn("pete: emailing people", json.loads(c.held(c.REPO, 7).read_text())["why"])
+        c.enqueue(git, 7, HEAD)
+        self.on()
+        self.assertEqual(c.process(git, 7, True), c.HELD)  # Duet's word went with the rules
+        self.assertEqual(json.loads(c.held(c.REPO, 7).read_text())["cleared"]["covers"], {"pete: emailing people": "Yes."})
+
+    def test_one_answer_never_settles_two_questions(self):
+        self.on()
+        git = self.hub(Fake(pr(), files=["homezero/web/Map.tsx"]))
+        for question in ("emailing people", "deleting old records"):
+            c.ask(c.REPO, 7, HEAD, question)
+        for which in (None, "something else"):
+            with self.assertRaises(ValueError):
+                c.clear(c.REPO, 7, HEAD, "Duet", "Send the email.", which)
+        self.assertIn("deleting old", c.clear(c.REPO, 7, HEAD, "Duet", "Send the email.", "emailing people"))
+        with self.assertRaises(ValueError):
+            c.enqueue(git, 7, HEAD)
+        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, None, "Delete them.", "deleting old records"))
+
+    def test_closing_a_pr_keeps_petes_question(self):
+        self.on()
+        self.queued()
+        self.hub(Fake(pr(), files=["homezero/web/Map.tsx"]))
+        c.ask(c.REPO, 7, HEAD, "deleting old records")
+        self.assertEqual(c.process(Fake({**pr(), "state": "CLOSED"}), 7, True), "draft or closed")
+        with self.assertRaises(ValueError):
+            c.enqueue(c.GitHub(), 7, HEAD)
+
+    def test_a_clearance_without_a_name_or_a_quote_is_none(self):
+        self.on()
+        self.queued()
+        git = self.hub(Fake(pr(), files=[self.SIGN_IN]))
+        c.ask(c.REPO, 7, HEAD, "emailing people")
+        record = json.loads(c.held(c.REPO, 7).read_text())
+        for who in (True, "", " ", None):
+            c.save(c.held(c.REPO, 7), {**record, "cleared": {"covers": dict.fromkeys(record["why"], who)}})
+            self.assertEqual(c.process(git, 7, True), c.HELD)
+        c.save(c.held(c.REPO, 7), {**record, "cleared": {"covers": list(record["why"])}})
+        self.assertEqual(c.collect(git, True), {7: "check or merge failed"})
+
+    def test_a_draft_held_on_a_red_build_clears_once_it_is_green(self):
+        self.on()
+        self.hub(Fake(pr(isDraft=True, state="FAILURE"), files=["homezero/web/Map.tsx"]))
+        c.ask(c.REPO, 7, HEAD, "a new map screen")
+        self.assertIn("same clear again", c.clear(c.REPO, 7, HEAD, None, "Build it.", "a new map screen"))
+        self.hub(Fake(pr(isDraft=True)))
+        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, None, "Build it.", "a new map screen"))
+
+    def test_a_public_repo_never_shows_the_reasons(self):
+        self.on()
+        self.queued()
+        git = Fake(pr(), files=[self.SIGN_IN])
+        git.private = False
+        with mock.patch.object(rules, "judge", return_value=["Changes sign-in."]):
+            self.assertEqual(c.process(git, 7, True), c.HELD)
+        self.assertNotIn("sign-in", git.posts[-1][2]["body"])
+
+    def test_a_deleted_comment_is_written_again(self):
+        self.on()
+        self.queued()
+        c.process(Fake(pr(), files=[self.SIGN_IN]), 7, True)
+        git = Fake(pr(), files=[self.SIGN_IN, "homezero/orders-schema.ts"])
+        api = git.api
+
+        def gone(path, data=None, method=None):
+            answer = api(path, data, method)
+            if method == "PATCH":
+                raise urllib.error.HTTPError(path, 404, "", None, None)
+            return answer
+        git.api = gone
+        self.assertEqual(c.process(git, 7, True), c.HELD)
+        self.assertEqual([m for m, _, _ in git.posts], ["POST", "PATCH", "POST"])
+
+    def test_blank_words_are_refused(self):
+        for blank in ("", "  ", "."):
+            with self.assertRaises(c.argparse.ArgumentTypeError):
+                c.words(blank)
+
+    def test_another_repo_always_goes_to_duet_and_never_merges_here(self):
+        other = "peteknowsai/demo"
+        git = self.hub(Fake(pr(), files=["app.py"]), other)
+        git.private = False
+        self.assertIn("off", c.ask(other, 7, HEAD, ""))
+        self.assertEqual(git.posts, [])
+        self.on()
+        with mock.patch.object(rules, "judge", return_value=["Changes a screen people use."]) as judge:
+            self.assertIn("no automatic merge", c.ask(other, 7, HEAD, ""))
+        judge.assert_called_once()  # public code, so it may read it
+        self.assertIn("T3 thread", git.posts[-1][2]["body"])
+        self.assertNotIn("screen", git.posts[-1][2]["body"])  # anyone can read this one
+        for state in ("FAILURE", "PENDING"):  # as the checks are now, not when it was queued
+            self.hub(Fake(pr(state=state), files=["app.py"]), other)
+            self.assertIn("Only a passing check", c.clear(other, 7, HEAD, "Duet", ""))
+        bare, stale = pr(), pr()
+        bare["commits"]["nodes"][0]["commit"]["statusCheckRollup"] = None  # there was one a moment ago
+        stale["commits"]["nodes"][0]["commit"]["oid"] = NEW
+        for odd in (bare, stale):
+            self.assertIn("Only a passing check", c.clear(other, 7, HEAD, "Duet", "") if self.hub(Fake(odd), other) else "")
+        self.hub(Fake(pr(labels=label("Hold")), files=["app.py"]), other)
+        with self.assertRaises(ValueError):
+            c.clear(other, 7, HEAD, "Duet", "")
+        self.hub(git, other)
+        self.assertIn(f"Merge exactly {HEAD}", c.clear(other, 7, HEAD, "Duet", ""))
+        self.assertIn(f"Merge exactly {HEAD}", c.ask(other, 7, HEAD, ""))  # asking twice is harmless
+        self.assertEqual(len([p for p in git.posts if p[1].endswith("/comments")]), 1)
+        self.assertEqual(git.writes, [])
+        with self.assertRaises(ValueError):
+            c.ask(other, 7, NEW, "")
+
+    def test_the_judge_clears_size_only_when_both_settings_allow_it(self):
+        clean, flags = {q: {"noul": 0.01} for q in rules.QUESTIONS}, {q: {"noul": 0.2} for q in rules.QUESTIONS}
+        both = ("rules", "judge-clears-size", "judge-reads-diffs")
+        for settings, answers, files, merges in (
+                (both, clean, [self.BIG], True), (both, flags, [self.BIG], False),
+                (both, clean, [self.BIG, self.SIGN_IN], False), (both, OSError(), [self.BIG], False),
+                (both[:2], clean, [self.BIG], False), (("rules", both[2]), clean, [self.BIG], False)):
+            with self.subTest(settings=settings, merges=merges):
+                self.queued()
+                c.held(c.REPO, 7).unlink(missing_ok=True)
+                self.on(*settings)
+                c.decide.reset_mock()
+                c.decide.side_effect = [answers]
+                got = c.process(Fake(pr(), files=files), 7, True)
+                self.assertEqual(got, "merged " + MERGED if merges else c.HELD)
+                self.assertEqual(c.decide.called, "judge-reads-diffs" in settings)
+
+    def test_past_merges_are_judged_at_the_moment_they_merged(self):
+        def then(*runs):
+            nodes = [{**run_of(name, result), "completedAt": at} for name, result, at in runs]
+            return {"mergedAt": "2026-01-01T12:00:00Z", "commits": {"nodes": [{"commit": {
+                "statusCheckRollup": {"contexts": {"nodes": nodes}} if nodes else None}}]}}
+        code = [changed_file("homezero/app.ts")]
+        early, after = "2026-01-01T11:00:00Z", "2026-01-01T12:00:01Z"
+        for runs, files, expected in (
+                ([(c.CI, "SUCCESS", early)], code, None), ([(c.CI, "FAILURE", early)], code, "failed"),
+                ([(c.CI, "SUCCESS", after)], code, "late"), ([(c.CI, None, None)], code, "late"),
+                ([], code, "missing"), ([], [changed_file("a.md")], None)):
+            self.assertEqual(c.build_then(then(*runs), files, c.REPO), expected)
+
+
+class Rules(unittest.TestCase):
+    def codes(self, *files):
+        return set(rules.reasons([f if isinstance(f, dict) else changed_file(f) for f in files]))
+
+    def test_what_is_sensitive(self):
+        for name, code in {
+                "app/web/Login.tsx": "sign-in", "app/session.ts": "sign-in", "app/billing/invoice.ts": "money",
+                "app/convex/orders.ts": "database", "app/schema.prisma": "database", "db/migrations/1.sql": "migration",
+                "app/login/index.ts": "sign-in", "app/middleware.ts": "sign-in", "app/lib/cookies.ts": "sign-in",
+                "app/lib/pricing.ts": "money", "app/server/users.ts": "database", "app/api/users/route.ts": "database",
+                "app/convex/ab-test.ts": "database", "app/lib/postmark.ts": "messages", "app/public/_routes.json": "deploy",
+                "app/worker.ts": "separate", "public/_worker.js": "separate", "app/.dev.vars": "deploy", "macos/Main.swift": "separate", "app/X.entitlements": "deploy",
+                "Makefile": "deploy", ".husky/pre-commit": "deploy", ".npmrc": "dependencies",
+                 "app/stripe/webhook.ts": "money", "app/mailer.ts": "messages", "app/terms.ts": "legal", ".github/workflows/x.yml": "deploy",
+                "edge/wrangler.jsonc": "deploy", "tools/ci/a.test.mjs": "deploy", "docs/deploy.md": "deploy",
+                "app/package.json": "dependencies", "app/package-lock.json": "dependencies",
+                "edge/src/index.ts": "separate", "mac/Main.swift": "separate",
+                ".agents/skills/release/SKILL.md": "agents"}.items():
+            with self.subTest(name):
+                self.assertIn(code, self.codes(name))
+        self.assertIn("deleted", self.codes(changed_file("app/web/Map.tsx", status="removed")))
+        self.assertIn("sign-in", self.codes(changed_file("app/x.ts", previous_filename="app/session.ts")))
+
+    def test_what_is_not(self):
+        for name in ("app/web/Map.tsx", "app/web/login.css", "app/auth/test/session.test.ts", "app/docs/login.md",
+                     "app/shop/convex/test/orders.test.ts", "README.md", "app/web/authors/list.tsx", "app/web/publishedNotes.ts", "app/web/buildings.ts"):
+            with self.subTest(name):
+                self.assertEqual(self.codes(name), set())
+
+    def test_any_change_to_an_agent_file_is_sensitive(self):
+        for name in ("AGENTS.md", "app/claude.md", "CLAUDE.local.md", ".mcp.json", ".claude/settings.json", "codex/ship/x.md"):
+            self.assertEqual(self.codes(changed_file(name, patch="@@\n+See the style guide.")), {"agents"}, name)
+
+    def test_only_a_type_in_a_signature_counts_as_types_only(self):
+        def ts(old, new):
+            return self.codes(changed_file("app/convex/orders.ts", patch=f"@@ -1 +1 @@\n-{old}\n+{new}"))
+        self.assertEqual(ts("async function find(ctx:Old,key:string){", "async function find(ctx:New,key:string){"), set())
+        for old, new in (("  if(owner!==id)throw Error()", "  "), ("function f(a:Old){", "function f(b:Old){"),
+                         ("function f(a={role:Admin}){", "function f(a={role:Member}){"),
+                         ("  return ok?a:Admin", "  return ok?a:Member"), ("  save({role:Admin})", "  save({role:Member})"),
+                         ("function f(a:Old){", "function f(a:New){ allow() }")):
+            self.assertEqual(ts(old, new), {"database"}, (old, new))
+        line = "  function audit(id:string){"
+        moved = f"@@ -1,3 +1,3 @@\n-{line}\n   charge(order)\n+{line}\n   }}"
+        self.assertEqual(self.codes(changed_file("app/convex/orders.ts", patch=moved)), {"database"})
+
+    def test_size_leaves_out_tests_and_docs(self):
+        big = [changed_file(n, 900) for n in ("app/tests/a.ts", "app/docs/a.html", "a.md")]
+        self.assertEqual(self.codes(*big), set())
+        self.assertEqual(self.codes(changed_file("app/web/map.css", rules.LINES + 1)), {"size"})
+        self.assertEqual(self.codes(*[f"app/web/{n}.tsx" for n in range(rules.FILES + 1)]), {"size"})
+        self.assertEqual(self.codes(), {"unread"})
+        self.assertIn("unread", self.codes(*["a.md"] * 300))
+
+    def test_the_judge_flags_anything_but_a_confident_no(self):
+        def ask(**over):
+            return rules.judge([changed_file("a.ts")], lambda text, questions: {
+                q: {"noul": over.get(q, 0.02)} for q in questions})
+        self.assertEqual(ask(), [])
+        self.assertEqual(ask(money=0.9), ["Changes prices or payments."])
+        self.assertEqual(ask(money=0.3), ["Not sure about: changes prices or payments."])
+        for bad in (float("nan"), 2, "0", None):
+            self.assertEqual(ask(money=bad), ["The judge didn't answer."])
+
+    def test_the_judge_never_sees_a_secret_or_half_a_change(self):
+        def never(*_):
+            raise AssertionError("sent")
+        self.assertIn("secret", rules.judge([changed_file("a.ts", patch="+k='ghp_" + "a" * 36 + "'")], never)[0])
+        self.assertIn("Too big", rules.judge([changed_file("a.ts", patch=None)], never)[0])
 
 
 class Reconcile(unittest.TestCase):

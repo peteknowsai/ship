@@ -11,8 +11,8 @@ and Neon threads. The model you start with drives, and it brings in the others w
 
 | Type | What happens |
 | --- | --- |
-| `/ship Retry failed imports without duplicating rows` | Ship sizes the work, builds it, has another model review it, proves it and finishes the PR, which then merges. |
-| `/ship express Fix the typo on the receipt` | A small fix, straight to a finished PR. |
+| `/ship Retry failed imports without duplicating rows` | Ship sizes the work, builds it, has another model review it, proves it and hands the finished PR to the merge step. |
+| `/ship fast Fix the typo on the receipt` | A small fix, straight to a finished PR. “Express” and “micro” mean the same. |
 | `/ship design Let people reschedule a booking` | Design options first. Nothing gets built until you say “build it”. |
 
 Then answer in plain words. **Build it** approves the design. **Show me** brings up a preview.
@@ -29,7 +29,8 @@ and cleans up the worktrees.
 
 ### Working through Claude Duet
 
-Duet can start or steer any Ship mode. For example, in the HomeZero project
+Duet can start or steer any Ship mode, and hand over a short plan: which pieces to use (spec, design,
+build, test, review, merge, deploy), which to skip, and one or two checkpoints. For example, in the HomeZero project
 send `/ship design Compare two neighborhoods. Design only. Stop after round one.`
 Keep feedback in that thread, referencing a frame by name or ID. Duet can approve
 for Pete, including "ship it" and "release now", by quoting his words. Duet handles
@@ -38,9 +39,9 @@ spoken summaries. Ship keeps the full detail and ends every reply with
 question, or **None**.
 
 Each visual design gets a PNG and a plain-text walkthrough on the session host
-under `~/.ship/designs/<repo>/<run>/<round>/<frame>.{png,txt}`. The reply includes
-both absolute paths and the description itself for clients without file access.
-These files survive worktree cleanup. Use safe sample data.
+under `~/.ship/designs/<repo>/<run>/<round>/<frame>.{png,txt}`, and a copy on a ref in the private
+`agent-home` repo, which Duet can open from the cloud. The reply gives the repo, ref and paths, and
+the description itself. These files survive worktree cleanup. Use safe sample data.
 
 ### Install in T3 Code
 

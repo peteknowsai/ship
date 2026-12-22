@@ -43,9 +43,10 @@ so a worktree edit is live only once it merges and main pulls, plus the step its
   menubar/install.sh` from main. Never run `mac-vm.sh view`; Pete's own VM, `pete-mac`, is
   driven only through his `my-mac` skill.
 - **Collector**, `.claude/rules/collector.md`: `collector/`, the launchd job that merges
-  finished HomeZero PRs, with no AI in the loop. A script change is live on the pull, a
-  plist change after `bash collector/install.sh` from main. Never run `collect --apply` by hand
-  to test it: that is a real merge.
+  finished HomeZero PRs, with no AI in the loop, and once Pete turns `rules` on holds the rest
+  for Claude Duet. A script change is live on the pull, a plist change after `bash
+  collector/install.sh` from main. Never run `collect --apply`, `set` or `clear` by hand to
+  test it: those are real.
 - **Status line**, `.claude/rules/status-line.md`: `plugins/ship/statusline.sh`. It reads the
   stage marker `stage.sh` writes and is live on the next refresh, through the
   `~/.claude/statusline.sh` symlink.
