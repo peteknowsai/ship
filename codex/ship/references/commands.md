@@ -52,8 +52,8 @@ Then remove this run's marker, release its temporary resources and unwatch the P
 
 **Clearing.** Once Duet says in this thread that a held PR can merge, run
 `collector.py clear NUMBER SHA --by "Claude Duet"`, with `--repo` as above, and do what it answers.
-Pete's decisions need his quoted words in `--pete` too. His answer settles only his question, so
-leave out `--by` until Duet has said merge. Nothing written on GitHub clears one, nothing clears a
+Pete's decisions need `--pete "his words" --question "what you asked"` too. His answer settles only
+that, so leave out `--by` until Duet has said merge. Nothing written on GitHub clears one, nothing clears a
 failed check, and a push that isn't the script's own needs clearing again.
 
 **A draft waiting for Pete.** Run the same `queue` command with `--pete "what he has to decide"`,

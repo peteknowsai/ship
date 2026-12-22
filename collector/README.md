@@ -18,7 +18,7 @@ tests before anything goes live. Pausing the schedule in T3 pauses this too.
 | `collector.py queue PR SHA --repo peteknowsai/NAME` | Put another repo's finished PR in front of Duet |
 | `collector.py queue PR SHA --pete "what"` | Put a draft that waits on a decision of Pete's in front of Duet |
 | `collector.py clear PR SHA --by WHO` | WHO says that held commit can merge |
-| `collector.py clear PR SHA --pete "his words"` | Record Pete's answer. Give `--by` too once Duet says merge |
+| `collector.py clear PR SHA --pete "his words" --question "what"` | Record Pete's answer. Give `--by` too once Duet says merge |
 | `collector.py set NAME on` | Change a setting below |
 | `collector.py replay [PR ...]` | Read-only. What the rules would have said about past merges |
 | `collector.py status` | Last pass, settings, what's held, and leftover worktrees. Says STALE if the job stopped |
@@ -48,9 +48,8 @@ comment only says the reasons are in the T3 thread, where Ship prints them.
 - **A failed check can't be cleared**, nor can a commit with no checks at all. Fix or rerun it. A
   missing build goes to Duet after two hours, and Duet can take the PR without one, which is how a
   Mac app change gets in.
-- **Pete's own decisions** need his words in `--pete`. Until then `queue` refuses the PR. His answer
-  settles only the question it answers, never the reasons that are Duet's. With several open, name
-  the one in `--question`. This holds with the merge step off too, where the question is kept on
+- **Pete's own decisions** need his words in `--pete`, with the question as it was asked. Until then `queue` refuses the PR. His answer
+  settles only the question it answers, never the reasons that are Duet's. This holds with the merge step off too, where the question is kept on
   this Mac and nothing is posted.
 - **Turning it off** leaves what's already held where it is. Queue it again to merge it the old way.
 

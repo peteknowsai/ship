@@ -483,7 +483,7 @@ class Collector(unittest.TestCase):
         self.assertEqual(git.posts[-1][:2], ("DELETE", "/issues/7/labels/needs-duet"))
         self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
         log = json.loads((c.ROOT / "cleared.jsonl").read_text())
-        self.assertEqual((log["pr"], log["head"], log["by"]), (7, HEAD, "Duet"))
+        self.assertEqual((log["pr"], log["head"], log["covers"]), (7, HEAD, {"sign-in": "Duet"}))
 
     def test_labels_and_comments_never_clear_anything(self):
         self.on()
@@ -515,7 +515,7 @@ class Collector(unittest.TestCase):
         self.assertEqual(c.process(git, 7, True), "updating from main")
         self.assertEqual(c.process(Fake(pr(head=NEW), files=[self.SIGN_IN]), 7, True), "merged " + MERGED)
         log = [json.loads(line) for line in (c.ROOT / "cleared.jsonl").read_text().splitlines()]
-        self.assertEqual([(n["head"], n["by"]) for n in log], [(HEAD, "Duet"), (NEW, "Duet")])
+        self.assertEqual([(n["head"], n["covers"]) for n in log], [(HEAD, {"sign-in": "Duet"}), (NEW, {"sign-in": "Duet"})])
 
     def test_a_failed_build_goes_to_duet_and_nothing_clears_it(self):
         self.on()
@@ -626,7 +626,7 @@ class Collector(unittest.TestCase):
         self.assertIn("his own words", c.clear(c.REPO, 7, HEAD, "Duet", ""))
         with self.assertRaises(ValueError):
             c.enqueue(ready, 7, HEAD)
-        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, "Duet", "Build the map."))
+        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, "Duet", "Build the map.", "a new map screen"))
         c.enqueue(ready, 7, HEAD)
         self.assertEqual(c.process(ready, 7, True), "merged " + MERGED)
         self.assertEqual(len(draft.posts), 2)
@@ -635,7 +635,7 @@ class Collector(unittest.TestCase):
         self.on()
         self.hub(Fake(pr(), files=["homezero/apps/web/Map.tsx"]))
         c.ask(c.REPO, 7, HEAD, "whether to try it first")
-        c.clear(c.REPO, 7, HEAD, "Duet", "Skip it.")
+        c.clear(c.REPO, 7, HEAD, "Duet", "Skip it.", "whether to try it first")
         self.assertIn("deleting old records", c.ask(c.REPO, 7, HEAD, "deleting old records"))
         with self.assertRaises(ValueError):
             c.enqueue(c.GitHub(), 7, HEAD)
@@ -647,13 +647,13 @@ class Collector(unittest.TestCase):
         self.on()
         git = self.hub(Fake(pr(), files=[self.SIGN_IN]))
         c.ask(c.REPO, 7, HEAD, "emailing people")
-        self.assertIn("needs Duet to say", c.clear(c.REPO, 7, HEAD, None, "Yes, email them."))
+        self.assertIn("needs Duet to say", c.clear(c.REPO, 7, HEAD, None, "Yes, email them.", "emailing people"))
         c.enqueue(git, 7, HEAD)
         self.assertEqual(c.process(git, 7, True), c.HELD)
         self.assertIn("next pass", c.clear(c.REPO, 7, HEAD, "Duet", None))
         self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
         last = json.loads((c.ROOT / "cleared.jsonl").read_text().splitlines()[-1])
-        self.assertEqual((last["by"], last["pete"]), ("Duet", "Yes, email them."))
+        self.assertEqual(last["covers"], {"sign-in": "Duet", "pete: emailing people": "Yes, email them."})
 
     def test_after_petes_no_the_new_commit_needs_no_second_answer(self):
         self.on()
@@ -661,7 +661,7 @@ class Collector(unittest.TestCase):
         c.ask(c.REPO, 7, HEAD, "emailing people")
         git = self.hub(Fake(pr(head=NEW), files=["homezero/apps/web/Map.tsx"]))
         c.ask(c.REPO, 7, NEW, "emailing people")
-        self.assertIn("queue it", c.clear(c.REPO, 7, NEW, None, "Not the email, no."))
+        self.assertIn("queue it", c.clear(c.REPO, 7, NEW, None, "Not the email, no.", "emailing people"))
         c.enqueue(git, 7, NEW)
 
     def test_a_draft_waiting_for_pete_is_never_told_to_land(self):
@@ -675,7 +675,7 @@ class Collector(unittest.TestCase):
                 switch()
                 with self.assertRaises(ValueError):
                     c.ask(other, 7, HEAD, None)
-        self.assertIn("Mark it ready, then merge", c.clear(other, 7, HEAD, "Duet", "Email them."))
+        self.assertIn("Mark it ready, then merge", c.clear(other, 7, HEAD, "Duet", "Email them.", "emailing people"))
 
     def test_with_the_rules_off_petes_question_still_blocks_the_queue(self):
         git = self.hub(Fake(pr(), files=["homezero/apps/web/Map.tsx"]))
@@ -683,9 +683,48 @@ class Collector(unittest.TestCase):
         self.assertEqual(git.posts, [])
         with self.assertRaises(ValueError):
             c.enqueue(git, 7, HEAD)
-        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, None, "Yes, delete them."))
+        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, None, "Yes, delete them.", "deleting old records"))
         c.enqueue(git, 7, HEAD)
         self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+
+    def test_a_question_about_a_later_commit_holds_the_earlier_one_too(self):
+        self.queued()
+        self.hub(Fake(pr(head=NEW)))
+        c.ask(c.REPO, 7, NEW, "deleting old records")
+        for switch in (self.off, self.on):  # the branch is put back to the commit already in the queue
+            switch()
+            self.assertEqual(c.process(Fake(pr(), files=["homezero/apps/web/Map.tsx"]), 7, True), c.HELD)
+
+    def test_turning_the_rules_on_after_petes_question_still_asks_duet(self):
+        other = "peteknowsai/demo"
+        self.hub(Fake(pr(), files=["app.py"]), other)
+        c.ask(other, 7, HEAD, "emailing people")
+        self.on()
+        with mock.patch.object(rules, "judge", return_value=[]):
+            with self.assertRaises(ValueError):
+                c.clear(other, 7, HEAD, None, "Yes.", "emailing people")
+            c.ask(other, 7, HEAD, "emailing people")
+        self.assertIn("needs Duet", c.clear(other, 7, HEAD, None, "Yes.", "emailing people"))
+
+    def test_green_checks_that_vanish_are_not_green(self):
+        self.on()
+        other, bare = "peteknowsai/demo", pr()
+        bare["commits"]["nodes"][0]["commit"]["statusCheckRollup"] = None
+        with mock.patch.object(rules, "judge", return_value=[]):
+            self.hub(Fake(pr(), files=["app.py"]), other)
+            c.ask(other, 7, HEAD, None)
+            self.hub(Fake(bare, files=["app.py"]), other)
+            self.assertIn("Only a passing check", c.clear(other, 7, HEAD, "Duet", None))
+            c.held(other, 7).unlink()
+            self.assertIn("No check ran", c.ask(other, 7, HEAD, None))  # a repo that never had any
+            self.assertIn("Merge exactly", c.clear(other, 7, HEAD, "Duet", None))
+
+    def test_clearing_a_draft_never_says_it_will_merge_by_itself(self):
+        self.on()
+        self.queued()
+        self.hub(Fake(pr(head=NEW, isDraft=True), files=["homezero/apps/web/Map.tsx"]))
+        c.ask(c.REPO, 7, NEW, "a new map screen")
+        self.assertIn("Mark it ready", c.clear(c.REPO, 7, NEW, None, "Yes.", "a new map screen"))
 
     def test_one_answer_never_settles_two_questions(self):
         self.on()
@@ -698,7 +737,7 @@ class Collector(unittest.TestCase):
         self.assertIn("deleting old", c.clear(c.REPO, 7, HEAD, "Duet", "Send the email.", "emailing people"))
         with self.assertRaises(ValueError):
             c.enqueue(git, 7, HEAD)
-        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, None, "Delete them."))
+        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, None, "Delete them.", "deleting old records"))
 
     def test_closing_a_pr_keeps_petes_question(self):
         self.on()
@@ -715,17 +754,19 @@ class Collector(unittest.TestCase):
         git = self.hub(Fake(pr(), files=[self.SIGN_IN]))
         c.ask(c.REPO, 7, HEAD, "emailing people")
         record = json.loads(c.held(c.REPO, 7).read_text())
-        for cleared in ({}, {"by": "Duet"}, {"pete": "Yes."}):
-            c.save(c.held(c.REPO, 7), {**record, "cleared": {"covers": list(record["why"]), **cleared}})
+        for who in (True, "", " ", None):
+            c.save(c.held(c.REPO, 7), {**record, "cleared": {"covers": dict.fromkeys(record["why"], who)}})
             self.assertEqual(c.process(git, 7, True), c.HELD)
+        c.save(c.held(c.REPO, 7), {**record, "cleared": {"covers": list(record["why"])}})
+        self.assertEqual(c.collect(git, True), {7: "check or merge failed"})
 
     def test_a_draft_held_on_a_red_build_clears_once_it_is_green(self):
         self.on()
         self.hub(Fake(pr(isDraft=True, state="FAILURE"), files=["homezero/apps/web/Map.tsx"]))
         c.ask(c.REPO, 7, HEAD, "a new map screen")
-        self.assertIn("same clear again", c.clear(c.REPO, 7, HEAD, None, "Build it."))
+        self.assertIn("same clear again", c.clear(c.REPO, 7, HEAD, None, "Build it.", "a new map screen"))
         self.hub(Fake(pr(isDraft=True)))
-        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, None, "Build it."))
+        self.assertIn("queue it", c.clear(c.REPO, 7, HEAD, None, "Build it.", "a new map screen"))
 
     def test_a_public_repo_never_shows_the_reasons(self):
         self.on()

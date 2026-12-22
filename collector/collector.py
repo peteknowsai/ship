@@ -23,6 +23,7 @@ READY = "ready-to-ship"
 CI = "Workers Builds: homezero-site-ci"
 NO_CI = "missing HomeZero CI"
 NO_CHECKS = "missing or incomplete checks"
+NO_RUN = " No check ran here, so Ship's own proof is all there is."
 # Normal on the way to a merge. Anything else is a problem Pete hears about.
 NO_ANSWER = "no answer to the merge, it may have landed"
 HELD = "held for Duet"
@@ -245,9 +246,9 @@ def held(repo, number):
 
 def still_open(record):
     """The reasons nobody has cleared. A record is about one commit, and a new commit starts a new one."""
-    done = record.get("cleared", {})
-    return {code for code in record.get("why", {}) if code not in done.get("covers", [])
-            or not done.get("pete" if code.startswith("pete") else "by")}
+    covers = record.get("cleared", {}).get("covers", {})  # each reason, with who settled it or Pete's words
+    return {code for code in record.get("why", {})
+            if not isinstance(covers.get(code), str) or not covers[code].strip()}
 
 
 def asked(record, head):
@@ -271,13 +272,11 @@ def log_clearance(repo, number, record):
                               **record["cleared"]}) + "\n")
 
 
-def grant(repo, number, record, by, pete=None, answers=()):
+def grant(repo, number, record, by, answer=None):
     """Pete's words settle the question they answer. Whoever says it can merge settles what isn't his."""
-    before = record.get("cleared", {})
-    covers = set(before.get("covers", [])) | set(answers) | {
-        code for code in record["why"] if by and code != "build" and not code.startswith("pete")}
-    record["cleared"] = {"by": by or before.get("by"), "pete": pete or before.get("pete"),
-                         "time": now().isoformat(), "covers": sorted(covers)}
+    record["cleared"] = {"time": now().isoformat(), "covers": {
+        **record.get("cleared", {}).get("covers", {}), **(answer or {}),
+        **{code: by for code in record["why"] if by and code != "build" and not code.startswith("pete")}}}
     log_clearance(repo, number, record)
     save(held(repo, number), record)
 
@@ -385,7 +384,7 @@ def process(git, number, apply):
     base = pr["baseRefOid"]
     ruled, record = setting("rules"), strict(held(REPO, number))
     if record.get("head") != head:
-        record = {}
+        record = {"why": asked(record, head)}  # his open question holds every commit
     uncleared = still_open(record)
     # Duet took it without a build. Asked of the clearance, since a check that fails meanwhile rewrites the reasons.
     unbuilt = ruled and not still_open({**record, "why": {"no-build": ""}})
@@ -492,7 +491,8 @@ def checks(repo, pr, record):
     """What is wrong with this commit's checks right now, for a PR the collector isn't watching."""
     commit = pr["commits"]["nodes"][0]["commit"]
     ran = commit["statusCheckRollup"]
-    if commit["oid"] != pr["headRefOid"] or (not ran and "build" in record.get("why", {})):
+    why = record.get("why", {})
+    if commit["oid"] != pr["headRefOid"] or (not ran and ("build" in why or NO_RUN not in why.get("repo", NO_RUN))):
         return "silent"  # there were some a moment ago
     if ran and ran["state"] in ("FAILURE", "ERROR"):
         return "failed"
@@ -504,7 +504,8 @@ def after(pr, repo, number, head):
     """What Ship does with a commit that nothing holds any more."""
     if repo != REPO:
         return f"{'Mark it ready, then merge' if pr['isDraft'] else 'Merge'} exactly {head} the repo's own way."
-    return "The next pass merges it." if receipt(number).exists() else "Mark it ready and queue it."
+    waiting = not pr["isDraft"] and strict(receipt(number)).get("head") == head
+    return "The next pass merges it." if waiting else "Mark it ready and queue it."
 
 
 def ask(repo, number, head, pete):
@@ -531,7 +532,7 @@ def ask(repo, number, head, pete):
     if repo != REPO:
         why["repo"] = "This repo has no automatic merge." + (
             "" if pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]
-            else " No check ran here, so Ship's own proof is all there is.")
+            else NO_RUN)
     why.update(rules.reasons(files, checks(repo, pr, record if record.get("head") == head else {})))
     if weigh(git, number, head, files, why, True):
         record = strict(held(repo, number))
@@ -546,12 +547,11 @@ def clear(repo, number, head, by, pete, question=None):
         raise ValueError("nothing is held at that commit")
     if not by and not pete:
         raise ValueError("say who cleared it in --by, or give Pete's own words in --pete")
-    answers = [code for code in still_open(record) if code.startswith("pete")] if pete else []
-    if question:
-        answers = [code for code in answers if code == f"pete: {question}"]
-    if pete and len(answers) != 1 and (question or answers):
-        raise ValueError("say which one he answered, exactly as asked, in --question: "
+    if pete and f"pete: {question}" not in record["why"]:
+        raise ValueError("say which question he answered, exactly as asked, in --question: "
                          + " ".join(text for code, text in record["why"].items() if code.startswith("pete")))
+    if repo != REPO and setting("rules") and "repo" not in record["why"]:
+        raise ValueError("asked while the merge step was off. Run the same queue --pete again, so Duet sees it too")
     git = GitHub(repo)
     pr = git.read(number)
     if pr["state"] != "OPEN" or pr["headRefOid"] != head:
@@ -561,15 +561,14 @@ def clear(repo, number, head, by, pete, question=None):
     build = checks(repo, pr, record)
     record["why"] = {**{code: text for code, text in record["why"].items() if code != "build"},
                      **({"build": rules.BUILD[build] + "."} if build else {})}
-    grant(repo, number, record, by, pete, answers)
+    grant(repo, number, record, by, {f"pete: {question}": pete} if pete else None)
     left = still_open(record)
     if left:
         return "\n".join(["Not cleared yet. Still open:", *(record["why"][code] for code in sorted(left)),
                           *(["Only a passing check settles the check. Then " + (
-                              "the next pass merges it." if receipt(number).exists() and repo == REPO
-                              else "run the same clear again.")]
+                              "run the same clear again.")]
                             if "build" in left else []),
-                          *(["Pete's question needs his own words, in --pete."]
+                          *(["Pete's question needs his own words, in --pete and --question."]
                             if any(code.startswith("pete") for code in left) else []),
                           *(["The rest needs Duet to say it can merge, in --by."]
                             if any(code != "build" and not code.startswith("pete") for code in left) else [])])
@@ -778,7 +777,7 @@ def main():
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--repo", default=REPO)
     parser.add_argument("--pete", type=words, help="queue: what he must decide. clear: his exact answer")
-    parser.add_argument("--question", type=words, help="clear: which of several questions --pete answers")
+    parser.add_argument("--question", type=words, help="clear: the question --pete answers")
     parser.add_argument("--by", type=words, help="clear: who said it can merge")
     args = parser.parse_args()
     if args.action == "replay":
