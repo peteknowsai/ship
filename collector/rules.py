@@ -8,37 +8,39 @@ import re
 LINES, FILES = 200, 10  # changed lines and files, without tests and docs
 
 DOC = re.compile(r"\.(md|txt)$|(^|/)docs/", re.I)
-TEST = re.compile(r"(^|/)(tests?|__tests__)/|[.-](test|spec)\.\w+$", re.I)
+TEST = re.compile(r"(^|/)(tests?|__tests__)/|\.(test|spec)\.\w+$", re.I)
 STYLE = re.compile(r"\.css$", re.I)
-AGENTS = re.compile(r"(^|/)((AGENTS|CLAUDE|GEMINI|SKILL)\.md$|\.(agents|claude|codex|cursor|gemini)(/|$))")
-# An agent file is only sensitive when it, or a line changed in it, is about one of these.
-RISKY = re.compile(r"releas|deploy|merg|promot|publish|queue|approv|ship|/go/|production|secret|password|"
-                   r"\bkeys?\b|token|permission|delet|--force|\brm\b|sudo|curl|\b(e?mail|messag|pay|spend)", re.I)
 
 # Sensitive in any kind of file, tests and docs included.
 ANYWHERE = {
+    # Any change: a list of risky words to look for in these files was easy to write around.
+    "agents": ("what agents are told to do", re.compile(
+        r"(^|/)((AGENTS|CLAUDE|GEMINI|SKILL)(\.\w+)?\.md|\.mcp\.json)$|"
+        r"\.(agents|claude|codex|cursor|gemini)(/|$)|(^|/)codex/", re.I)),
     "deploy": ("how it builds or goes live", re.compile(
-        r"(^|/)\.github/|(^|/)ci/|wrangler|(^|/)Dockerfile|\.plist$|(^|/)(vite|next|webpack)\.|\.config\.\w+$|"
-        r"(^|/)tsconfig|(^|/)\.env|(^|/)_(headers|redirects)$|(^|/)convex\.json$|"
-        r"(^|/)(build|deploy|install|package|promote|publish|release)([-.]\w+)*\.(m?js|ts|sh|py)$|"
+        r"(^|/)\.(github|husky)/|(^|/)(ci|cloudflare)/|wrangler|(^|/)(Dockerfile|docker-compose|Makefile)|"
+        r"\.(plist|entitlements|pbxproj)$|(^|/)(vite|next|webpack)\.|\.config\.\w+$|"
+        r"(^|/)tsconfig|(^|/)\.env|(^|/)_(headers|redirects|routes\.json)$|(^|/)convex\.json$|"
+        r"(^|/)(build|deploy|install|package|promote|publish|release|rollback)([-.]\w+)*\.(m?js|ts|sh|bash|py)$|"
         r"(releas|deploy|launch|promot|cloudflare)[^/]*\.md$", re.I)),
     "dependencies": ("dependencies", re.compile(
         r"(^|/)(package(-lock)?\.json|[\w-]+\.lockb?|[\w-]+-lock\.\w+|requirements[\w-]*\.txt|pyproject\.toml|"
-        r"go\.(mod|sum)|Cargo\.toml|Gemfile|Brewfile|Package\.(swift|resolved))$", re.I)),
+        r"go\.(mod|sum)|\.npmrc|Cargo\.toml|Gemfile|Brewfile|Package\.(swift|resolved))$", re.I)),
     "migration": ("a database migration", re.compile(r"(^|/)migrations?/|\.sql$", re.I)),
 }
 # Sensitive in code. A test or a type-only edit beside it is not.
 CODE = {
     "sign-in": ("sign-in, sessions or access", re.compile(
-        r"(auth(?!ors?\b)|oidc|session|passkey|passw|login|sign-?in|credential|guard|access|account|secret|token|crypt)", re.I)),
-    "money": ("money", re.compile(r"(billing|payment|stripe|invoice|checkout|subscri|purchase|refund|payout)", re.I)),
+        r"(auth(?!ors?\b)|oidc|session|passkey|passw|login|sign-?in|credential|guard|access|account|secret|token|crypt|"
+        r"middleware|jwt|rbac|permission|cookie|csrf|\bsso\b)", re.I)),
+    "money": ("money", re.compile(r"(billing|payment|stripe|invoice|checkout|subscri|purchase|refund|payout|pricing)", re.I)),
     "database": ("the database or server functions", re.compile(
-        r"(^|/)(convex|prisma|supabase|db|database)/|schema[^/]*$|(^|[/-])(server|hosted|http|api)\.\w+$", re.I)),
+        r"(^|/)(convex|prisma|supabase|db|database|server|api|actions)/|schema[^/]*$|(^|[/-])(server|hosted|http|api)\.\w+$", re.I)),
     "messages": ("mail or messages to people", re.compile(
-        r"(mail|sms|twilio|notif|messag|inquir|invit|campaign)", re.I)),
+        r"(mail|sms|twilio|notif|messag|inquir|invit|campaign|resend|postmark)", re.I)),
     "legal": ("public legal text", re.compile(r"(legal|privacy|terms)", re.I)),
     "separate": ("something that deploys on its own", re.compile(
-        r"(^|/)(edge|workers?|functions|plugins?|extensions?|chrome|mac|ios|android|menubar)/", re.I)),
+        r"(^|/)(edge|workers?|functions|plugins?|extensions?|chrome|mac|macos|ios|android|menubar)/|(^|/)worker\.\w+$|\.swift$", re.I)),
 }
 
 
@@ -52,6 +54,10 @@ def types_only(f):
     """Only parameter types in a function's first line changed. TypeScript drops those before the code runs."""
     if f["status"] != "modified" or not re.search(r"\.tsx?$", f["filename"]) or not f.get("patch"):
         return False
+    # Each line changed where it stood. A signature that moves takes other code in or out of its function.
+    for run in re.findall("[-+]+", "".join(line[:1] for line in f["patch"].splitlines())):
+        if run != "-" * (len(run) // 2) + "+" * (len(run) // 2):
+            return False
     old, new = changed(f["patch"])
     signature = re.compile(r"\s*(export )?(async )?function \w+\([^=(){}]*\)\s*(:[^={}]*)?\{$")
 
@@ -66,17 +72,13 @@ def sensitive(f):
     if f["status"] == "removed" and not DOC.search(f["filename"]):
         found.add("deleted")
     for name in filter(None, (f["filename"], f.get("previous_filename"))):
-        if AGENTS.search(name):
-            lines = sum(changed(f.get("patch")), [])
-            if RISKY.search(name) or not f.get("patch") or any(RISKY.search(n) for n in lines):
-                found.add("agents")
         found.update(code for code, (_, path) in ANYWHERE.items() if path.search(name))
         if not (DOC.search(name) or TEST.search(name) or STYLE.search(name) or types_only(f)):
             found.update(code for code, (_, path) in CODE.items() if path.search(name))
     return found
 
 
-WORDS = {"agents": "what agents may release, merge or run", "deleted": "deleted files",
+WORDS = {"deleted": "deleted files",
          **{code: words for code, (words, _) in {**ANYWHERE, **CODE}.items()}}
 BUILD = {"failed": "A check failed on this commit", "late": "The build hadn't finished when this merged",
          "pending": "A check hasn't finished on this commit", "missing": "No build ran on this commit",

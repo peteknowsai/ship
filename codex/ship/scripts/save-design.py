@@ -26,7 +26,7 @@ def github(path, data=None, method=None):
 def push(repo, run, files, api=github):
     """Add the files to refs/designs/<repo>/<run>. It isn't a branch, so nothing builds or clones it."""
     owner = STORE.split("/")[0]
-    if (api("")["private"] is not True or api("/invitations")
+    if (api("")["private"] is not True or api("/invitations") or api("/keys")
             or [who["login"] for who in api("/collaborators?affiliation=all")] != [owner]):
         raise ValueError(f"{STORE} isn't private to {owner} alone")
     ref = f"designs/{repo}/{run}"
@@ -108,12 +108,12 @@ def selftest():
         else:
             raise AssertionError("accepted invalid screenshot")
 
-        def store(private=True, people=("peteknowsai",), old=(), busy=0):
+        def store(private=True, people=("peteknowsai",), old=(), busy=0, keys=()):
             calls = []
 
             def api(path, data=None, method=None):
                 if data is None:
-                    return {"": {"private": private}, "/invitations": [],
+                    return {"": {"private": private}, "/invitations": [], "/keys": list(keys),
                             "/collaborators?affiliation=all": [{"login": p} for p in people]}.get(path, list(old))
                 calls.append((method or "POST", path, data))
                 if "/git/refs" in path and len([c for c in calls if "/git/refs" in c[1]]) <= busy:
@@ -130,7 +130,7 @@ def selftest():
         push("hz", "test", (png, txt), api)
         assert api.calls[-1] == ("PATCH", "/git/refs/designs/hz/test", {"sha": "new", "force": False})
         assert api.calls[-2][2]["parents"] == ["old"]
-        for api in (store(private=False), store(people=("peteknowsai", "someone"))):
+        for api in (store(private=False), store(people=("peteknowsai", "someone")), store(keys=["a"])):
             try:
                 push("hz", "test", (png, txt), api)
             except ValueError:

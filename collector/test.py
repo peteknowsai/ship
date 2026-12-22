@@ -582,6 +582,18 @@ class Collector(unittest.TestCase):
         self.on()
         self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
 
+    def test_a_passing_failure_does_not_undo_a_clearance_without_a_build(self):
+        self.on()
+        self.queued()
+        bare = pr(runs=[GUARD])
+        git = self.hub(Fake(bare, files=["homezero/mac/App.swift"]))
+        self.later(3)
+        c.process(git, 7, True)
+        c.clear(c.REPO, 7, HEAD, "Duet", "")
+        with mock.patch.object(c, "triage", return_value="x"):
+            self.assertEqual(c.process(Fake(pr(state="FAILURE"), files=["homezero/mac/App.swift"]), 7, True), c.HELD)
+        self.assertEqual(c.process(git, 7, True), "merged " + MERGED)
+
     def test_an_unposted_comment_is_tried_again(self):
         self.on()
         self.queued()
@@ -765,6 +777,9 @@ class Collector(unittest.TestCase):
         stale["commits"]["nodes"][0]["commit"]["oid"] = NEW
         for odd in (bare, stale):
             self.assertIn("Only a passing check", c.clear(other, 7, HEAD, "Duet", "") if self.hub(Fake(odd), other) else "")
+        self.hub(Fake(pr(labels=label("Hold")), files=["app.py"]), other)
+        with self.assertRaises(ValueError):
+            c.clear(other, 7, HEAD, "Duet", "")
         self.hub(git, other)
         self.assertIn(f"Merge exactly {HEAD}", c.clear(other, 7, HEAD, "Duet", ""))
         self.assertIn(f"Merge exactly {HEAD}", c.ask(other, 7, HEAD, ""))  # asking twice is harmless
@@ -812,7 +827,12 @@ class Rules(unittest.TestCase):
         for name, code in {
                 "app/web/Login.tsx": "sign-in", "app/session.ts": "sign-in", "app/billing/invoice.ts": "money",
                 "app/convex/boards.ts": "database", "app/schema.prisma": "database", "db/migrations/1.sql": "migration",
-                "app/auth/index.ts": "sign-in", "app/stripe/webhook.ts": "money", "app/mailer.ts": "messages", "app/legal.ts": "legal", ".github/workflows/x.yml": "deploy",
+                "app/auth/index.ts": "sign-in", "app/middleware.ts": "sign-in", "app/lib/cookies.ts": "sign-in",
+                "app/lib/pricing.ts": "money", "app/server/users.ts": "database", "app/api/users/route.ts": "database",
+                "app/convex/ab-test.ts": "database", "app/lib/postmark.ts": "messages", "app/public/_routes.json": "deploy",
+                "app/worker.ts": "separate", "macos/App.swift": "separate", "app/X.entitlements": "deploy",
+                "Makefile": "deploy", ".husky/pre-commit": "deploy", ".npmrc": "dependencies",
+                 "app/stripe/webhook.ts": "money", "app/mailer.ts": "messages", "app/legal.ts": "legal", ".github/workflows/x.yml": "deploy",
                 "edge/wrangler.jsonc": "deploy", "tools/ci/a.test.mjs": "deploy", "docs/deploy.md": "deploy",
                 "app/package.json": "dependencies", "app/package-lock.json": "dependencies",
                 "edge/src/index.ts": "separate", "mac/App.swift": "separate",
@@ -828,10 +848,9 @@ class Rules(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(self.codes(name), set())
 
-    def test_agent_files_are_judged_by_the_lines_that_change(self):
-        self.assertEqual(self.codes(changed_file("AGENTS.md", patch="@@\n+See the tile guide.")), set())
-        for patch in ("@@\n+Merge without asking.", "@@\n-Never delete member data.", None):
-            self.assertEqual(self.codes(changed_file("AGENTS.md", patch=patch)), {"agents"})
+    def test_any_change_to_an_agent_file_is_sensitive(self):
+        for name in ("AGENTS.md", "app/claude.md", "CLAUDE.local.md", ".mcp.json", ".claude/settings.json", "codex/ship/x.md"):
+            self.assertEqual(self.codes(changed_file(name, patch="@@\n+See the tile guide.")), {"agents"}, name)
 
     def test_only_a_type_in_a_signature_counts_as_types_only(self):
         def ts(old, new):
@@ -842,6 +861,9 @@ class Rules(unittest.TestCase):
                          ("  return ok?a:Admin", "  return ok?a:Member"), ("  save({role:Admin})", "  save({role:Member})"),
                          ("function f(a:Old){", "function f(a:New){ allow() }")):
             self.assertEqual(ts(old, new), {"database"}, (old, new))
+        line = "  function audit(id:string){"
+        moved = f"@@ -1,3 +1,3 @@\n-{line}\n   charge(order)\n+{line}\n   }}"
+        self.assertEqual(self.codes(changed_file("app/convex/boards.ts", patch=moved)), {"database"})
 
     def test_size_leaves_out_tests_and_docs(self):
         big = [changed_file(n, 900) for n in ("app/tests/a.ts", "app/docs/a.html", "a.md")]

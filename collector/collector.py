@@ -31,6 +31,7 @@ WAITING = {"checks pending", NO_CI, NO_CHECKS, "merge blocked or pending",
            HELD}
 RED = {"remote CI failure", "commit status not green", "check not green"}
 LABEL = "needs-duet"
+BLOCKED = {"ci-failed", "needs-rebase", "hold", "do-not-merge"}
 # All off is how the collector worked before the rules existed. `set` changes one.
 SETTINGS = {"rules": "a PR merges by itself only if every rule passes, and Duet clears the rest",
             "judge-clears-size": "a PR that is only too big merges if the judge read it and flagged nothing",
@@ -134,7 +135,7 @@ def eligibility(p, head):
         return "another merge is scheduled"
     labels = {item["name"].lower() for item in p["labels"]["nodes"]}
     if (READY not in labels or p["labels"]["pageInfo"]["hasNextPage"]
-            or labels.intersection({"ci-failed", "needs-rebase", "hold", "do-not-merge"})):
+            or labels & BLOCKED):
         return "queue label missing or blocked"
     return None
 
@@ -386,7 +387,8 @@ def process(git, number, apply):
     if record.get("head") != head:
         record = {}
     uncleared = still_open(record)
-    unbuilt = ruled and "no-build" in record.get("why", {}) and "no-build" not in uncleared  # Duet took it without one
+    # Duet took it without a build. Asked of the clearance, since a check that fails meanwhile rewrites the reasons.
+    unbuilt = ruled and not still_open({**record, "why": {"no-build": ""}})
     reason, no_ci = check(pr, head), False
     silent = ruled and reason == NO_CHECKS and older(saved["time"], STUCK)
     if reason in (None, NO_CI) or silent or (ruled and reason in RED):
@@ -554,6 +556,8 @@ def clear(repo, number, head, by, pete, question=None):
     pr = git.read(number)
     if pr["state"] != "OPEN" or pr["headRefOid"] != head:
         raise ValueError("closed, or a newer commit was pushed")
+    if BLOCKED & {item["name"].lower() for item in pr["labels"]["nodes"]}:
+        raise ValueError("a label on the PR says to hold it")
     build = checks(repo, pr, record)
     record["why"] = {**{code: text for code, text in record["why"].items() if code != "build"},
                      **({"build": rules.BUILD[build] + "."} if build else {})}
