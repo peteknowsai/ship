@@ -746,6 +746,20 @@ class Collector(unittest.TestCase):
             # The branch goes back to the first commit, which he said no to after it was queued.
             self.assertEqual(c.process(Fake(pr(), files=plain), 7, True), c.HELD)
 
+    def test_queueing_with_the_rules_off_keeps_petes_answer_and_nothing_else(self):
+        self.on()
+        git = self.hub(Fake(pr(), files=[self.SIGN_IN]))
+        c.ask(c.REPO, 7, HEAD, "emailing people")
+        c.clear(c.REPO, 7, HEAD, "Duet", "Yes.", "emailing people")
+        self.off()
+        with mock.patch.object(c, "save", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            c.enqueue(git, 7, HEAD)
+        self.assertIn("pete: emailing people", json.loads(c.held(c.REPO, 7).read_text())["why"])
+        c.enqueue(git, 7, HEAD)
+        self.on()
+        self.assertEqual(c.process(git, 7, True), c.HELD)  # Duet's word went with the rules
+        self.assertEqual(json.loads(c.held(c.REPO, 7).read_text())["cleared"]["covers"], {"pete: emailing people": "Yes."})
+
     def test_one_answer_never_settles_two_questions(self):
         self.on()
         git = self.hub(Fake(pr(), files=["homezero/web/Map.tsx"]))

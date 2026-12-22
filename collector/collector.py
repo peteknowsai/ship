@@ -476,9 +476,13 @@ def enqueue(git, number, head):
     record = strict(held(REPO, number))
     reserved(record, head)
     if not setting("rules"):  # so it merges the old way, and only Pete's questions stay
-        held(REPO, number).unlink(missing_ok=True)
-        if asked(record):
-            save(held(REPO, number), {**record, "why": asked(record)})
+        questions = asked(record)
+        if questions:  # all answered, or reserved() would have refused
+            record["why"] = questions
+            record["cleared"]["covers"] = {code: record["cleared"]["covers"][code] for code in questions}
+            save(held(REPO, number), record)
+        else:
+            held(REPO, number).unlink(missing_ok=True)
     report = ROOT / "status.json"
     status = load(report)
     for part in ("results", "seen"):  # queued again, so its problems are news again
