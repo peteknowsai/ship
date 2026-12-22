@@ -726,6 +726,26 @@ class Collector(unittest.TestCase):
         c.ask(c.REPO, 7, NEW, "a new map screen")
         self.assertIn("Mark it ready", c.clear(c.REPO, 7, NEW, None, "Yes.", "a new map screen"))
 
+    def test_an_answer_does_not_follow_the_pr_to_a_new_commit(self):
+        plain = ["homezero/web/Map.tsx"]
+        for switch in (self.off, self.on):
+            switch()
+            c.held(c.REPO, 7).unlink(missing_ok=True)
+            git = self.hub(Fake(pr(), files=plain))
+            c.ask(c.REPO, 7, HEAD, "deleting old records")
+            c.clear(c.REPO, 7, HEAD, None, "Yes.", "deleting old records")
+            c.enqueue(git, 7, HEAD)
+            git = self.hub(Fake(pr(head=NEW), files=plain))
+            with self.assertRaises(ValueError):
+                c.enqueue(git, 7, NEW)
+            c.ask(c.REPO, 7, NEW, "a new color")  # asking something else doesn't drop it
+            c.clear(c.REPO, 7, NEW, None, "Blue.", "a new color")
+            with self.assertRaises(ValueError):
+                c.enqueue(git, 7, NEW)
+            c.clear(c.REPO, 7, NEW, None, "No.", "deleting old records")
+            # The branch goes back to the first commit, which he said no to after it was queued.
+            self.assertEqual(c.process(Fake(pr(), files=plain), 7, True), c.HELD)
+
     def test_one_answer_never_settles_two_questions(self):
         self.on()
         git = self.hub(Fake(pr(), files=["homezero/web/Map.tsx"]))
@@ -871,7 +891,7 @@ class Rules(unittest.TestCase):
                 "app/login/index.ts": "sign-in", "app/middleware.ts": "sign-in", "app/lib/cookies.ts": "sign-in",
                 "app/lib/pricing.ts": "money", "app/server/users.ts": "database", "app/api/users/route.ts": "database",
                 "app/convex/ab-test.ts": "database", "app/lib/postmark.ts": "messages", "app/public/_routes.json": "deploy",
-                "app/worker.ts": "separate", "macos/Main.swift": "separate", "app/X.entitlements": "deploy",
+                "app/worker.ts": "separate", "public/_worker.js": "separate", "app/.dev.vars": "deploy", "macos/Main.swift": "separate", "app/X.entitlements": "deploy",
                 "Makefile": "deploy", ".husky/pre-commit": "deploy", ".npmrc": "dependencies",
                  "app/stripe/webhook.ts": "money", "app/mailer.ts": "messages", "app/terms.ts": "legal", ".github/workflows/x.yml": "deploy",
                 "edge/wrangler.jsonc": "deploy", "tools/ci/a.test.mjs": "deploy", "docs/deploy.md": "deploy",

@@ -20,7 +20,7 @@ ANYWHERE = {
     "deploy": ("how it builds or goes live", re.compile(
         r"(^|/)\.(github|husky)/|(^|/)(ci|cloudflare)/|wrangler|(^|/)(Dockerfile|docker-compose|Makefile)|"
         r"\.(plist|entitlements|pbxproj)$|(^|/)(vite|next|webpack)\.|\.config\.\w+$|"
-        r"(^|/)tsconfig|(^|/)\.env|(^|/)_(headers|redirects|routes\.json)$|(^|/)convex\.json$|"
+        r"(^|/)tsconfig|(^|/)\.(env|dev\.vars)|(^|/)_(headers|redirects|routes\.json)$|(^|/)convex\.json$|"
         r"(^|/)(build|deploy|install|package|promote|publish|release|rollback)([-.]\w+)*\.(m?js|ts|sh|bash|py)$|"
         r"(releas|deploy|launch|promot|cloudflare)[^/]*\.md$", re.I)),
     "dependencies": ("dependencies", re.compile(
@@ -40,7 +40,7 @@ CODE = {
         r"(mail|sms|twilio|notif|messag|inquir|invit|campaign|resend|postmark)", re.I)),
     "legal": ("public legal text", re.compile(r"(legal|privacy|terms)", re.I)),
     "separate": ("something that deploys on its own", re.compile(
-        r"(^|/)(edge|workers?|functions|plugins?|extensions?|chrome|mac|macos|ios|android|menubar)/|(^|/)worker\.\w+$|\.swift$", re.I)),
+        r"(^|/)(edge|workers?|functions|plugins?|extensions?|chrome|mac|macos|ios|android|menubar)/|(^|/)_?worker\.\w+($|/)|\.swift$", re.I)),
 }
 
 

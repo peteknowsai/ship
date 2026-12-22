@@ -251,15 +251,14 @@ def still_open(record):
             if not isinstance(covers.get(code), str) or not covers[code].strip()}
 
 
-def asked(record, head):
-    """Pete's questions that go with this commit: all of its own, and any older one he hasn't answered."""
-    return {code: text for code, text in record.get("why", {}).items() if code.startswith("pete")
-            and (record["head"] == head or code in still_open(record))}
+def asked(record):
+    """Pete's questions about this PR. They follow it to every commit, and his answers don't."""
+    return {code: text for code, text in record.get("why", {}).items() if code.startswith("pete")}
 
 
 def reserved(record, head):
     """A decision of Pete's stays his until someone clears it with his words, at the commit he saw."""
-    questions = {code: text for code, text in record.get("why", {}).items() if code.startswith("pete")}
+    questions = asked(record)
     if questions and record["head"] != head:
         raise ValueError(" ".join(questions.values()) + " That was about an earlier commit, so ask again with --pete.")
     if still_open(record).intersection(questions):
@@ -299,7 +298,7 @@ def weigh(git, number, head, files, why, apply):
     """
     path = held(git.repo, number)
     record = strict(path)
-    why = {**asked(record, head), **why}
+    why = {**asked(record), **why}
     if not why:
         if apply and "told" in record:
             unlabel(git, number, {**record, "why": {}})
@@ -384,7 +383,7 @@ def process(git, number, apply):
     base = pr["baseRefOid"]
     ruled, record = setting("rules"), strict(held(REPO, number))
     if record.get("head") != head:
-        record = {"why": asked(record, head)}  # his open question holds every commit
+        record = {"why": asked(record)}  # his questions hold every other commit
     uncleared = still_open(record)
     # Duet took it without a build. Asked of the clearance, since a check that fails meanwhile rewrites the reasons.
     unbuilt = ruled and not still_open({**record, "why": {"no-build": ""}})
@@ -474,9 +473,12 @@ def enqueue(git, number, head):
     reason = eligibility(p, head)
     if reason:
         raise ValueError(reason)
-    reserved(strict(held(REPO, number)), head)
-    if not setting("rules"):
-        held(REPO, number).unlink(missing_ok=True)  # queued with the rules off, so it merges the old way
+    record = strict(held(REPO, number))
+    reserved(record, head)
+    if not setting("rules"):  # so it merges the old way, and only Pete's questions stay
+        held(REPO, number).unlink(missing_ok=True)
+        if asked(record):
+            save(held(REPO, number), {**record, "why": asked(record)})
     report = ROOT / "status.json"
     status = load(report)
     for part in ("results", "seen"):  # queued again, so its problems are news again
@@ -518,7 +520,7 @@ def ask(repo, number, head, pete):
     if not setting("rules"):
         if pete:  # kept here, so nothing queues it before he answers
             if record.get("head") != head:
-                record = {"head": head, "why": asked(record, head)}
+                record = {"head": head, "why": asked(record)}
             save(held(repo, number), {**record, "why": {**record["why"], **why}})
         return ("The merge step is off, so nothing was posted. " +
                 ("Leave the draft and ask Pete in the thread." if pete else "Land this commit the repo's own way."))
