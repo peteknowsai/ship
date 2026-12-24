@@ -90,8 +90,9 @@ gets built or the risk he takes. Otherwise decide, say so and keep moving.
 
 Use the installed skill when its piece comes up. Where one disagrees with this page, this page wins.
 
-- **Spec or design** with several product choices still open: `grilling`, for those choices only.
-  Look up the facts yourself, and ask at most three questions a round.
+- **Spec or design** with several product choices still open: `grilling`, at most three
+  questions a round, the ones that most change what Pete gets first. Look up the facts yourself.
+  Make the smaller calls yourself and list them.
 - **Build**: `ponytail`. For a bug whose cause isn't plain, `diagnosing-bugs` first, so you can make
   it fail on demand before you fix it. For a skill, `AGENTS.md` or `CLAUDE.md`, `writing-for-agents`.
 - **Review**: tell each reviewer to follow `ponytail-review`, and to check the change against the
