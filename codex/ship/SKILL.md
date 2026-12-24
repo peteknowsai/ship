@@ -17,8 +17,8 @@ a line. Three words cover the usual ones:
 
 - **full**, the default: every piece the change needs.
 - **fast**, for something small or low-risk: build, its own tests, proof, merge. No options, and no
-  heavy suite or second reviewer unless a rule below or the repo needs it. “Express” and “micro”
-  mean fast.
+  heavy suite or second reviewer unless a rule below or the repo needs it. Astra still reviews what
+  Opus wrote. “Express” and “micro” mean fast.
 - **design**: options first, however small the change, then wait for “build it”.
 
 A spec from Duet that quotes Pete's decisions settles them. Build from it, ask only about what's
@@ -62,8 +62,8 @@ only” or a draft, stop there.
   which T3 creates and removes. See [repo setup](references/repo.md).
 - **The smallest change that fully does the job**, following the installed `ponytail` skill.
   Its tests and docs come with it.
-- **Someone else has checked it.** Anything past a one-spot fix gets read in full by a model that
-  didn't write it. Sign-in, private data, money and messages to people get two. Confirm each
+- **Someone else has checked it.** Anything past a one-spot fix, and all code Opus 5.6 wrote,
+  gets read in full by a model that didn't write it. Sign-in, private data, money and messages to people get two. Confirm each
   finding in the code before you fix it.
 - **Every design comes as a picture and words**, for options, revisions and the built screen, in a
   form Duet can open. See [design output](references/design-output.md). New images come from the
@@ -102,8 +102,10 @@ plan. Don't ask, just say so in a line.
 | **Astra 6.3** | Using the real app in a browser or on a device, as each kind of user. Planning. Review | Very wordy in review, so filter it |
 | **Neon** | Finding bugs and security holes. Reading a whole repo, long logs or video at once. Web research. Speeding up slow code. Clearly specified builds in parallel | Weakest at design and at long, open-ended builds |
 
-Astra and Neon miss different bugs, so they make the best pair of reviewers. A small job is faster
-alone. Before the first hand-off read [team](references/team.md) for the launch settings.
+Astra reviews every code change Opus 5.6 writes before it merges, one-spot fixes too. If Astra has
+run out, Neon does. Astra and Neon miss different bugs, so they make the best pair of reviewers. A
+small job is faster built alone. Before the first hand-off read [team](references/team.md) for the
+launch settings.
 
 Give a helper the goal, the limits, what you've already ruled out and what to send back. Two
 helpers never edit the same files, and in a shared checkout only you commit. Their work is yours

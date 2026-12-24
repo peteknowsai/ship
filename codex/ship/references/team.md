@@ -11,6 +11,9 @@ provider. Use `isolation: "worktree"` for a helper that writes code while you do
 | Astra 6.3 | `codex` | `gpt-6.3-astra` | `{"reasoningEffort": "high"}` |
 | Neon | `antigravity` | `gemini-4-neon` | `{"thought_level": "high"}` |
 
+Until Pete's weekly Codex allowance resets, 2026-12-26 14:26 Pacific, run Astra in fast mode: add
+`"serviceTier": "priority"` to its options. After that, leave it out.
+
 A helper that will use a browser or device needs the URL or device, a test account and the
 journey to walk. Each one works in its own tab or session.
 
