@@ -60,11 +60,10 @@ only” or a draft, stop there.
 - **Its own branch, and a draft PR once coding starts**, unless he asked for local only or the
   repo lands without PRs. `main` is never committed to directly. In T3 use the thread's worktree,
   which T3 creates and removes. See [repo setup](references/repo.md).
-- **The smallest change that fully does the job**, following the installed `ponytail` skill.
-  Its tests and docs come with it.
+- **The smallest change that fully does the job**, with its tests and docs.
 - **Someone else has checked it.** Anything past a one-spot fix, and all code Opus 5.6 wrote,
-  gets read in full by a model that didn't write it. Sign-in, private data, money and messages to people get two. Confirm each
-  finding in the code before you fix it.
+  gets read in full by a model that didn't write it. Sign-in, private data, money and messages to
+  people get two. Confirm each finding in the code before you fix it.
 - **Every design comes as a picture and words**, for options, revisions and the built screen, in a
   form Duet can open. See [design output](references/design-output.md). New images come from the
   `agy-imagegen` skill. Send it only the references you mean to share, and get Pete's OK before
@@ -86,6 +85,19 @@ Read [Ship commands](references/commands.md) at kickoff and on every short follo
 work out where things stand from the branch, the PR, the test results and Pete's last decision,
 then carry on. A draft waiting for his answer still waits. Ask when his answer would change what
 gets built or the risk he takes. Otherwise decide, say so and keep moving.
+
+## Skills for each piece
+
+Use the installed skill when its piece comes up. Where one disagrees with this page, this page wins.
+
+- **Spec or design** with several product choices still open: `grilling`, at most three
+  questions a round, the ones that most change what Pete gets first. Look up the facts yourself.
+  Make the smaller calls yourself and list them.
+- **Build**: `ponytail`. For a bug whose cause isn't plain, `diagnosing-bugs` first, so you can make
+  it fail on demand before you fix it. For a skill, `AGENTS.md` or `CLAUDE.md`, `writing-for-agents`.
+- **Review**: tell each reviewer to follow `ponytail-review`, and to check the change against the
+  spec for anything missing, extra or wrong. Give them the spec.
+- **PR description**: `pr`, plus what this page asks for.
 
 ## The team
 
