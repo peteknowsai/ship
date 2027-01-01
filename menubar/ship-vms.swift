@@ -100,6 +100,13 @@ func sandboxDisplayName(for slot: Slot, totalSlots: Int) -> String {
   totalSlots > 1 ? "QA Sandbox \(slot.n)" : "QA Sandbox"
 }
 
+// Hide Agent Mac when pete-mac does not exist and Agent Chrome is present, so a stray click
+// doesn't accidentally clone a 26 GB macOS VM back onto disk.
+func shouldShowMine(hasChromeVM: Bool, mine: String?, mineBusy: Bool) -> Bool {
+  if mineBusy || !hasChromeVM { return true }
+  return mine == "running" || mine == "stopped"
+}
+
 if CommandLine.arguments.contains("--selftest") {
   let cases: [(Substring, Slot?)] = [
     ("slot 1: /Users/pete/Projects/.worktrees/cells-app/fix-x, last used 3 min ago",
@@ -142,6 +149,13 @@ if CommandLine.arguments.contains("--selftest") {
   guard sandboxDisplayName(for: freeSlot, totalSlots: 1) == "QA Sandbox",
         sandboxDisplayName(for: heldSlot, totalSlots: 2) == "QA Sandbox 1" else {
     print("FAIL sandboxDisplayName"); exit(1)
+  }
+  guard shouldShowMine(hasChromeVM: true, mine: "", mineBusy: false) == false,
+        shouldShowMine(hasChromeVM: true, mine: nil, mineBusy: false) == false,
+        shouldShowMine(hasChromeVM: true, mine: "stopped", mineBusy: false) == true,
+        shouldShowMine(hasChromeVM: true, mine: "running", mineBusy: false) == true,
+        shouldShowMine(hasChromeVM: false, mine: "", mineBusy: false) == true else {
+    print("FAIL shouldShowMine"); exit(1)
   }
   guard activeVMCount(slots: [freeSlot], chromeRunning: true, mineRunning: false, agentTabs: [], mineUsedRecently: false) == 0,
         activeVMCount(slots: [freeSlot], chromeRunning: true, mineRunning: false, agentTabs: tabs, mineUsedRecently: false) == 1,
@@ -578,7 +592,8 @@ struct PopoverView: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
       }
 
-      // Agent Mac (pete-mac): full card when running or busy, compact row when off alongside Agent Chrome
+      // Agent Mac (pete-mac): hidden when deleted alongside Agent Chrome; compact row when stopped; full card when running
+      if shouldShowMine(hasChromeVM: model.hasChromeVM, mine: model.mine, mineBusy: model.mineBusy != nil) {
       if model.mineRunning || model.mineBusy != nil || !model.hasChromeVM {
         VStack(alignment: .leading, spacing: 8) {
           if model.mineRunning && model.mineBusy == nil {
@@ -667,6 +682,7 @@ struct PopoverView: View {
         .padding(.vertical, 8)
         .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.07), lineWidth: 1))
+      }
       }
 
       // QA Sandbox (ship-mac-1): quiet single row when ready, full live card when testing
