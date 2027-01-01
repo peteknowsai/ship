@@ -77,20 +77,41 @@ held() {
   local v; v=$(lease "$1") || return 1
   [ -d "${v%|*}" ] && [ $(( $(date +%s) - ${v##*|} )) -lt $stale ]
 }
-take() {
+# One shared lock serializes slot reservations and mine up/down so borrow and mine up can never
+# both approve the second macOS VM at once (Apple allows at most 2 running macOS VMs).
+with_vm_lock() {
+  mkdir -p "$dir"
+  if [ -n "${MAC_VM_LOCKED:-}" ]; then "$@"; return $?; fi
+  MAC_VM_LOCKED=1 lockf -k -t 900 "$dir/vm.lock" "$@"
+}
+take_unlocked() {
   mkdir -p "$dir/slots"
-  local n l v me cap=$slots; me=$(holder)
-  if [ "$cap" -gt 1 ] && [ "$(info "$mine" status)" = running ]; then cap=1; fi
-  # A worktree that borrows again gets its own slot back, freshly cloned, not the other one too.
-  for n in $(seq 1 $cap); do
+  local n l v me busy=0 mine_busy=0 max_total=2; me=$(holder)
+  [ "$slots" -gt "$max_total" ] && max_total=$slots
+  # Re-borrowing your own held slot recycles it without increasing total VM count.
+  for n in $(seq 1 $slots); do
     v=$(lease "$n") && [ "${v%|*}" = "$me" ] && { refresh "$n" "$me"; echo "$n"; return 0; }
   done
-  for n in $(seq 1 $cap); do
+  # Reclaim stale leases and count currently occupied slots across all slot numbers.
+  for n in $(seq 1 $slots); do
     l=$dir/slots/$n
-    if [ -L "$l" ] && ! held "$n"; then mv "$l" "$l.stale.$$" 2>/dev/null && rm -f "$l.stale.$$"; fi
+    if [ -L "$l" ]; then
+      if held "$n"; then busy=$((busy + 1))
+      else mv "$l" "$l.stale.$$" 2>/dev/null && rm -f "$l.stale.$$"; fi
+    fi
+  done
+  [ "$(info "$mine" status)" = running ] && mine_busy=1
+  if [ "$busy" -ge "$slots" ] || [ $((busy + mine_busy)) -ge "$max_total" ]; then
+    return 1
+  fi
+  for n in $(seq 1 $slots); do
+    l=$dir/slots/$n
     ln -s "$me|$(date +%s)" "$l" 2>/dev/null && { echo "$n"; return 0; }
   done
   return 1
+}
+take() {
+  with_vm_lock /bin/bash "$self" _take
 }
 not_a_ship() {  # a tripwire, not a lock: any local process can still reach Pete's VM
   [ ! -f "$(holder)/.ship-stage" ] || { echo "a ship never uses Pete's VM; borrow a slot instead" >&2; exit 2; }
@@ -410,10 +431,17 @@ EOF
   me c mine up >/dev/null
   check "an unreadable answer from lume never clones over Pete's kept VM" "$(grep -c '^clone ship-mac-base pete-mac$' "$t/lume.log")" "$out"
   me c mine down
+  # Astra's 3-VM edge case: hold slot 2, return slot 1, start pete-mac, then borrow -> must refuse!
+  me b borrow >/dev/null; me c borrow >/dev/null; me b return 1
+  me b mine up >/dev/null
+  me b borrow >/dev/null 2>&1 && out=0 || out=$?
+  check "slot 2 held + Pete's VM running refuses borrowing slot 1 (never 3 VMs)" "$out" 3
+  me c return 2; me b mine down
   [ $fail = 0 ] && echo "mac-vm.sh selftest ok" || exit 1
 }
 
 case "${1:-}" in
+  _take) take_unlocked ;;
   borrow) borrow "${2:-}" ;;
   run) name=$(slot "${2:-}"); shift 2; sshv "$name" "$@" ;;
   tunnel) name=$(slot "${2:-}"); port=${3:?usage: mac-vm.sh tunnel <n> <port>}
@@ -432,10 +460,10 @@ case "${1:-}" in
   mine) not_a_ship
         case "${2:-}" in
           up|down)
-            # Serialize mine up/down so two simultaneous starts cannot double-launch lume (cel-380).
-            if [ -z "${MAC_VM_MINE_LOCKED:-}" ]; then
+            # Shared vm.lock serializes mine up/down with slot reservations (cel-380 + 2-VM cap).
+            if [ -z "${MAC_VM_LOCKED:-}" ]; then
               mkdir -p "$dir"
-              MAC_VM_MINE_LOCKED=1 exec lockf -k -t 900 "$dir/mine.lock" /bin/bash "$self" "$@"
+              MAC_VM_LOCKED=1 exec lockf -k -t 900 "$dir/vm.lock" /bin/bash "$self" "$@"
             fi
             if [ "${2:-}" = up ]; then mine_up || { echo "$mine did not come up" >&2; exit 1; }
             else [ "$(info "$mine" status)" != running ] || halt "$mine" || { echo "$mine did not shut down in 2 min" >&2; exit 1; }; fi ;;
