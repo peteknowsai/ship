@@ -14,7 +14,7 @@
   <key>ProcessType</key><string>Interactive</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PATH</key><string>/Users/pete/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PATH</key><string>/Users/pete/bin:/Users/pete/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>StandardOutPath</key><string>/tmp/ship-vms.log</string>
   <key>StandardErrorPath</key><string>/tmp/ship-vms.log</string>

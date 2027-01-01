@@ -1,11 +1,12 @@
-// ship-vms: Pete's graphical menu bar watcher for his Mac VMs (mac-vm.sh).
+// ship-vms: Pete's graphical menu bar watcher for his agent VMs (agent-chrome + mac-vm.sh).
 // Shows a crisp template icon with an emerald corner dot whenever an agent is working on
-// Agent Mac (pete-mac: agent-chrome tabs or my-mac commands) or QA Sandbox (ship-mac-1).
+// Agent Chrome (agent-chrome Linux VM), Agent Mac (pete-mac), or QA Sandbox (ship-mac-1).
 // Clicking opens a native popover with 16:10 live screen previews, a safe read-only Watch
 // window (with Pin on top), and one-click Take Over into Lume's 60 fps native window.
-//   ship-vms [<mac-vm.sh>]   run it (launchd does, from md.cells.ship-vms.plist)
-//   ship-vms --selftest      verify status parsing, agent tab filtering, and active VM counting
+//   ship-vms [<mac-vm.sh> [<agent-chrome>]]   run it (launchd does, from md.cells.ship-vms.plist)
+//   ship-vms --selftest                       verify status parsing, tab filtering, and active counts
 import AppKit
+import Darwin
 import SwiftUI
 
 struct Slot: Equatable, Identifiable {
@@ -70,21 +71,29 @@ func uniqueHosts(_ tabs: [AgentTab], limit: Int = 2) -> (shown: [String], extra:
   return (shown, max(0, ordered.count - shown.count))
 }
 
-func activeVMCount(slots: [Slot], mineRunning: Bool, agentTabs: [AgentTab], mineUsedRecently: Bool) -> Int {
+func activeVMCount(slots: [Slot], chromeRunning: Bool = false, mineRunning: Bool, agentTabs: [AgentTab], mineUsedRecently: Bool) -> Int {
   let shipBusy = slots.filter(\.held).count
-  let mineBusy = (mineRunning && (!agentTabs.isEmpty || mineUsedRecently)) ? 1 : 0
-  return shipBusy + mineBusy
+  let chromeBusy = (chromeRunning && !agentTabs.isEmpty) ? 1 : 0
+  let mineBusy = (mineRunning && (mineUsedRecently || (!chromeRunning && !agentTabs.isEmpty))) ? 1 : 0
+  return shipBusy + chromeBusy + mineBusy
 }
 
-func activitySummary(agentTabs: [AgentTab], mineUsedRecently: Bool) -> String {
+func chromeActivitySummary(agentTabs: [AgentTab]) -> String {
   if !agentTabs.isEmpty {
     let hosts = uniqueHosts(agentTabs, limit: 2)
     let tabWord = agentTabs.count == 1 ? "1 tab" : "\(agentTabs.count) tabs"
     let suffix = hosts.extra > 0 ? " +\(hosts.extra)" : ""
     return "\(tabWord) · \(hosts.shown.joined(separator: ", "))\(suffix)"
   }
-  if mineUsedRecently { return "Using Mac apps" }
   return "No active tabs"
+}
+
+func activitySummary(agentTabs: [AgentTab], mineUsedRecently: Bool, chromeManagedSeparately: Bool = false) -> String {
+  if !chromeManagedSeparately && !agentTabs.isEmpty {
+    return chromeActivitySummary(agentTabs: agentTabs)
+  }
+  if mineUsedRecently { return "Using Mac apps" }
+  return chromeManagedSeparately ? "Mac apps idle" : "No active tabs"
 }
 
 func sandboxDisplayName(for slot: Slot, totalSlots: Int) -> String {
@@ -120,9 +129,13 @@ if CommandLine.arguments.contains("--selftest") {
   guard tabs.count == 3, tabs[0].host == "dash.cloudflare.com", tabs[1].host == "platform.openai.com" else {
     print("FAIL parseAgentTabs: got \(tabs)"); exit(1)
   }
-  let summary = activitySummary(agentTabs: tabs, mineUsedRecently: false)
+  let summary = chromeActivitySummary(agentTabs: tabs)
   guard summary == "3 tabs · dash.cloudflare.com, platform.openai.com" else {
-    print("FAIL activitySummary: got '\(summary)'"); exit(1)
+    print("FAIL chromeActivitySummary: got '\(summary)'"); exit(1)
+  }
+  guard activitySummary(agentTabs: tabs, mineUsedRecently: false, chromeManagedSeparately: true) == "Mac apps idle",
+        activitySummary(agentTabs: tabs, mineUsedRecently: true, chromeManagedSeparately: true) == "Using Mac apps" else {
+    print("FAIL activitySummary (separate chrome)"); exit(1)
   }
   let heldSlot = Slot(n: "1", repo: "cells-app/fix-x", lastUsed: "1 min ago", title: "1  cells-app/fix-x · 1 min ago", held: true)
   let freeSlot = Slot(n: "1", repo: "", lastUsed: nil, title: "1  free", held: false)
@@ -130,57 +143,96 @@ if CommandLine.arguments.contains("--selftest") {
         sandboxDisplayName(for: heldSlot, totalSlots: 2) == "QA Sandbox 1" else {
     print("FAIL sandboxDisplayName"); exit(1)
   }
-  guard activeVMCount(slots: [freeSlot], mineRunning: true, agentTabs: [], mineUsedRecently: false) == 0,
-        activeVMCount(slots: [freeSlot], mineRunning: true, agentTabs: tabs, mineUsedRecently: false) == 1,
-        activeVMCount(slots: [freeSlot], mineRunning: true, agentTabs: [], mineUsedRecently: true) == 1,
-        activeVMCount(slots: [freeSlot], mineRunning: false, agentTabs: tabs, mineUsedRecently: true) == 0,
-        activeVMCount(slots: [heldSlot], mineRunning: true, agentTabs: tabs, mineUsedRecently: false) == 2 else {
+  guard activeVMCount(slots: [freeSlot], chromeRunning: true, mineRunning: false, agentTabs: [], mineUsedRecently: false) == 0,
+        activeVMCount(slots: [freeSlot], chromeRunning: true, mineRunning: false, agentTabs: tabs, mineUsedRecently: false) == 1,
+        activeVMCount(slots: [freeSlot], chromeRunning: true, mineRunning: true, agentTabs: tabs, mineUsedRecently: false) == 1,
+        activeVMCount(slots: [freeSlot], chromeRunning: true, mineRunning: true, agentTabs: tabs, mineUsedRecently: true) == 2,
+        activeVMCount(slots: [heldSlot], chromeRunning: true, mineRunning: false, agentTabs: tabs, mineUsedRecently: false) == 2,
+        activeVMCount(slots: [freeSlot], chromeRunning: false, mineRunning: true, agentTabs: tabs, mineUsedRecently: false) == 1,
+        activeVMCount(slots: [freeSlot], chromeRunning: false, mineRunning: false, agentTabs: tabs, mineUsedRecently: true) == 0 else {
     print("FAIL activeVMCount"); exit(1)
   }
   print("ship-vms selftest ok"); exit(0)
 }
 
-let script = CommandLine.arguments.dropFirst().first
+let argsDrop = Array(CommandLine.arguments.dropFirst())
+let script = argsDrop.first
   ?? NSHomeDirectory() + "/Projects/ship/plugins/ship/skills/pipeline/scripts/mac-vm.sh"
+let chromeScript = (argsDrop.count > 1 ? argsDrop[1] : nil)
+  ?? ProcessInfo.processInfo.environment["AGENT_CHROME_BIN"]
+  ?? NSHomeDirectory() + "/bin/agent-chrome"
 let shipMacDir = ProcessInfo.processInfo.environment["SHIP_MAC_DIR"]
   ?? NSHomeDirectory() + "/.config/ship-mac"
 
-func runProcess(_ args: [String], timeout: Double) -> (ok: Bool, data: Data) {
-  let p = Process(), outPipe = Pipe(), errPipe = Pipe()
-  p.executableURL = URL(fileURLWithPath: "/bin/bash")
-  p.arguments = [script] + args
-  p.standardOutput = outPipe
-  p.standardError = errPipe
-  do { try p.run() } catch { return (false, Data("\(error)".utf8)) }
-  final class Box: @unchecked Sendable { var out = Data(); var err = Data() }
-  let box = Box(), done = DispatchSemaphore(value: 0)
-  DispatchQueue.global().async {
-    let g = DispatchGroup()
-    g.enter()
-    DispatchQueue.global().async {
-      box.err = errPipe.fileHandleForReading.readDataToEndOfFile()
-      g.leave()
+func runScript(_ scriptPath: String, _ args: [String], timeout: Double) -> (ok: Bool, data: Data) {
+  // One worker owns both pipes and reaps its own child via posix_spawn + poll so a timed-out
+  // probe cannot leave Dispatch workers stuck in Foundation's waitUntilExit.
+  let failed = (false, Data("could not start \(URL(fileURLWithPath: scriptPath).lastPathComponent)".utf8))
+  var out = [Int32](repeating: -1, count: 2), err = out
+  guard pipe(&out) == 0 else { return failed }
+  defer { for fd in out where fd >= 0 { close(fd) } }
+  guard pipe(&err) == 0 else { return failed }
+  defer { for fd in err where fd >= 0 { close(fd) } }
+  var files: posix_spawn_file_actions_t?
+  var attrs: posix_spawnattr_t?
+  guard posix_spawn_file_actions_init(&files) == 0 else { return failed }
+  defer { posix_spawn_file_actions_destroy(&files) }
+  guard posix_spawnattr_init(&attrs) == 0 else { return failed }
+  defer { posix_spawnattr_destroy(&attrs) }
+  guard posix_spawnattr_setflags(&attrs, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT)) == 0,
+        posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0) == 0,
+        posix_spawn_file_actions_adddup2(&files, out[1], 1) == 0,
+        posix_spawn_file_actions_adddup2(&files, err[1], 2) == 0 else { return failed }
+  var argv = (["/bin/bash", scriptPath] + args).map { strdup($0) } + [nil]
+  defer { argv.forEach { free($0) } }
+  var pid: pid_t = 0
+  guard posix_spawn(&pid, "/bin/bash", &files, &attrs, &argv, environ) == 0 else { return failed }
+  close(out[1]); out[1] = -1
+  close(err[1]); err[1] = -1
+  var fds = [out[0], err[0]].map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
+  var data = [Data(), Data()], bytes = [UInt8](repeating: 0, count: 65536)
+  var status: Int32 = 0
+  let deadline = DispatchTime.now() + timeout
+  while DispatchTime.now() < deadline {
+    if fds.allSatisfy({ $0.fd == -1 }) {
+      let finished = waitpid(pid, &status, WNOHANG)
+      if finished == pid {
+        return (status == 0, status == 0 || data[1].isEmpty ? data[0] : data[1])
+      }
+      if finished < 0 && errno != EINTR { return failed }
+      usleep(2000)
+      continue
     }
-    box.out = outPipe.fileHandleForReading.readDataToEndOfFile()
-    g.wait()
-    p.waitUntilExit()
-    done.signal()
+    let count = poll(&fds, 2, 40)
+    if count < 0 && errno != EINTR { break }
+    if count <= 0 { continue }
+    for i in fds.indices where fds[i].revents != 0 {
+      let n = read(fds[i].fd, &bytes, bytes.count)
+      if n > 0 { data[i].append(contentsOf: bytes.prefix(n)) }
+      else if n == 0 || errno != EINTR { fds[i].fd = -1 }
+    }
   }
-  if done.wait(timeout: .now() + timeout) == .timedOut {
-    p.terminate()
-    return (false, Data("no answer in \(Int(timeout)) s".utf8))
+  if waitpid(pid, &status, WNOHANG) == 0 {
+    kill(pid, SIGKILL)
+    while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
   }
-  let ok = p.terminationStatus == 0
-  return (ok, ok ? box.out : (box.err.isEmpty ? box.out : box.err))
+  return (false, Data("no answer in \(Int(timeout)) s".utf8))
 }
 
 func vm(_ args: [String], timeout: Double = 5) -> (ok: Bool, out: String) {
-  let r = runProcess(args, timeout: timeout)
+  let r = runScript(script, args, timeout: timeout)
+  return (r.ok, String(decoding: r.data, as: UTF8.self))
+}
+
+func chromeCmd(_ args: [String], timeout: Double = 5) -> (ok: Bool, out: String) {
+  let r = runScript(chromeScript, args, timeout: timeout)
   return (r.ok, String(decoding: r.data, as: UTF8.self))
 }
 
 func fetchFrame(_ target: String, timeout: Double = 4) -> NSImage? {
-  let r = runProcess(["frame", target], timeout: timeout)
+  let r = target == "chrome"
+    ? runScript(chromeScript, ["frame"], timeout: timeout)
+    : runScript(script, ["frame", target], timeout: timeout)
   guard r.ok, !r.data.isEmpty else { return nil }
   return NSImage(data: r.data)
 }
@@ -210,6 +262,8 @@ func isMineUsedRecently(within seconds: TimeInterval = 45) -> Bool {
 @MainActor
 final class VMModel: ObservableObject {
   @Published var slots: [Slot] = []
+  @Published var chrome: String? = nil
+  @Published var chromeBusy: String? = nil
   @Published var mine: String? = nil
   @Published var agentTabs: [AgentTab] = []
   @Published var mineUsedRecently = false
@@ -227,10 +281,19 @@ final class VMModel: ObservableObject {
   private var thumbBusy = Set<String>()
   private var thumbTimer: Timer?
 
+  var hasChromeVM: Bool { chrome == "running" || chrome == "stopped" }
+  var chromeRunning: Bool { chrome == "running" }
+  var chromeActive: Bool { chromeRunning && !agentTabs.isEmpty }
   var mineRunning: Bool { mine == "running" }
-  var mineActive: Bool { mineRunning && (!agentTabs.isEmpty || mineUsedRecently) }
+  var mineActive: Bool { mineRunning && (mineUsedRecently || (!hasChromeVM && !agentTabs.isEmpty)) }
   var activeCount: Int {
-    activeVMCount(slots: slots, mineRunning: mineRunning, agentTabs: agentTabs, mineUsedRecently: mineUsedRecently)
+    activeVMCount(
+      slots: slots,
+      chromeRunning: chromeRunning,
+      mineRunning: mineRunning,
+      agentTabs: agentTabs,
+      mineUsedRecently: mineUsedRecently
+    )
   }
 
   func start() {
@@ -247,11 +310,21 @@ final class VMModel: ObservableObject {
       let lines = vm(["status"]).out.split(separator: "\n")
       let parsedSlots = lines.compactMap(parse)
       let parsedMine = mineState(lines)
-      let tabs = parsedMine == "running" ? fetchAgentTabsSync() : []
+      let parsedChrome: String?
+      if FileManager.default.isExecutableFile(atPath: chromeScript) {
+        let r = chromeCmd(["status"], timeout: 4)
+        let s = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
+        parsedChrome = r.ok && ["running", "stopped", "missing"].contains(s) ? s : nil
+      } else {
+        parsedChrome = nil
+      }
+      let shouldCheckTabs = parsedChrome == "running" || (parsedChrome == nil && parsedMine == "running")
+      let tabs = shouldCheckTabs ? fetchAgentTabsSync() : []
       let usedRecent = parsedMine == "running" ? isMineUsedRecently() : false
       Task { @MainActor in
         guard let self else { return }
         self.slots = parsedSlots
+        self.chrome = parsedChrome
         self.mine = parsedMine
         self.agentTabs = tabs
         self.mineUsedRecently = usedRecent
@@ -274,6 +347,7 @@ final class VMModel: ObservableObject {
   }
 
   func captureVisibleThumbnails() {
+    if chromeRunning { captureThumbnail("chrome") }
     if mineRunning { captureThumbnail("mine") }
     for slot in slots where slot.held { captureThumbnail(slot.n) }
   }
@@ -299,7 +373,20 @@ final class VMModel: ObservableObject {
   func takeOver(_ target: String) {
     onClosePopover?()
     onCloseWatch?(target)
-    runAction(["view", target], timeout: 30)
+    if target == "chrome" {
+      runChromeAction(["view"], timeout: 30)
+    } else {
+      runAction(["view", target], timeout: 30)
+    }
+  }
+
+  func startChrome() {
+    runChromeAction(["up"], timeout: 180, doing: "Starting…")
+  }
+
+  func stopChrome() {
+    onCloseWatch?("chrome")
+    runChromeAction(["down"], timeout: 60, doing: "Shutting down…")
   }
 
   func startMine() {
@@ -312,8 +399,11 @@ final class VMModel: ObservableObject {
   }
 
   func label(for target: String) -> (name: String, activeText: String, running: Bool) {
+    if target == "chrome" {
+      return ("Agent Chrome", chromeActivitySummary(agentTabs: agentTabs), chromeRunning)
+    }
     if target == "mine" {
-      return ("Agent Mac", activitySummary(agentTabs: agentTabs, mineUsedRecently: mineUsedRecently), mineRunning)
+      return ("Agent Mac", activitySummary(agentTabs: agentTabs, mineUsedRecently: mineUsedRecently, chromeManagedSeparately: hasChromeVM), mineRunning)
     }
     if let slot = slots.first(where: { $0.n == target }) {
       let name = sandboxDisplayName(for: slot, totalSlots: slots.count)
@@ -324,6 +414,25 @@ final class VMModel: ObservableObject {
       return (name, "Ready", false)
     }
     return ("QA Sandbox", "Ready", false)
+  }
+
+  private func runChromeAction(_ args: [String], timeout: Double, doing: String? = nil) {
+    if let doing { chromeBusy = doing }
+    errorMessage = nil
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let r = chromeCmd(args, timeout: timeout)
+      Task { @MainActor in
+        guard let self else { return }
+        if doing != nil { self.chromeBusy = nil }
+        if !r.ok {
+          let title = "agent-chrome \(args.joined(separator: " ")) failed"
+          let detail = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
+          self.errorMessage = "\(title): \(detail)"
+          self.onAlert?(title, detail)
+        }
+        self.refresh()
+      }
+    }
   }
 
   private func runAction(_ args: [String], timeout: Double, doing: String? = nil) {
@@ -355,7 +464,7 @@ struct PopoverView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack {
-        Text("Virtual Macs")
+        Text("Agent VMs")
           .font(.system(size: 12, weight: .semibold))
           .foregroundStyle(.secondary)
         Spacer()
@@ -392,75 +501,168 @@ struct PopoverView: View {
         .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
       }
 
-      // Agent Mac (pete-mac)
-      VStack(alignment: .leading, spacing: 8) {
-        if model.mineRunning && model.mineBusy == nil {
-          ScreenPreviewCard(image: model.thumbnails["mine"], onTap: { model.watch("mine") })
-        }
-
-        HStack(alignment: .center, spacing: 8) {
-          VStack(alignment: .leading, spacing: 2) {
-            Text("Agent Mac")
-              .font(.system(size: 13, weight: .semibold))
-              .help("Persistent VM (pete-mac) running Chrome and Mac apps for your agents")
-            if let busy = model.mineBusy {
-              HStack(spacing: 5) {
-                ProgressView().controlSize(.mini)
-                Text(busy).font(.system(size: 11)).foregroundStyle(.secondary)
-              }
-            } else if model.mineRunning {
-              Text(activitySummary(agentTabs: model.agentTabs, mineUsedRecently: model.mineUsedRecently))
-                .font(.system(size: 11))
-                .foregroundStyle(model.mineActive ? .primary : .secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            } else {
-              Text("Chrome & Mac apps")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-            }
+      // Agent Chrome (lightweight Linux VM)
+      if model.hasChromeVM {
+        VStack(alignment: .leading, spacing: 8) {
+          if model.chromeRunning && model.chromeBusy == nil {
+            ScreenPreviewCard(image: model.thumbnails["chrome"], onTap: { model.watch("chrome") })
           }
-          Spacer(minLength: 6)
-          mineStatusPill
-        }
 
-        if model.mineBusy == nil {
-          if model.mineRunning {
-            HStack(spacing: 6) {
-              Button { model.watch("mine") } label: {
-                Label("Watch", systemImage: "eye")
+          HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+              Text("Agent Chrome")
+                .font(.system(size: 13, weight: .semibold))
+                .help("Lightweight Linux VM (agent-chrome) running Google Chrome for your agents")
+              if let busy = model.chromeBusy {
+                HStack(spacing: 5) {
+                  ProgressView().controlSize(.mini)
+                  Text(busy).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+              } else if model.chromeRunning {
+                Text(chromeActivitySummary(agentTabs: model.agentTabs))
+                  .font(.system(size: 11))
+                  .foregroundStyle(model.chromeActive ? .primary : .secondary)
+                  .lineLimit(1)
+                  .truncationMode(.tail)
+              } else {
+                Text("Linux Chrome VM · ~7 s boot")
+                  .font(.system(size: 11))
+                  .foregroundStyle(.secondary)
+              }
+            }
+            Spacer(minLength: 6)
+            chromeStatusPill
+          }
+
+          if model.chromeBusy == nil {
+            if model.chromeRunning {
+              HStack(spacing: 6) {
+                Button { model.watch("chrome") } label: {
+                  Label("Watch", systemImage: "eye")
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.regular)
+
+                Button { model.takeOver("chrome") } label: {
+                  Label("Take Over", systemImage: "cursorarrow.click.2")
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+
+                Button { model.stopChrome() } label: {
+                  Image(systemName: "power")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .help("Shut down Agent Chrome cleanly")
+              }
+            } else {
+              Button { model.startChrome() } label: {
+                Text("Start Agent Chrome")
                   .frame(maxWidth: .infinity)
               }
               .buttonStyle(.borderedProminent)
               .controlSize(.regular)
-
-              Button { model.takeOver("mine") } label: {
-                Label("Take Over", systemImage: "cursorarrow.click.2")
-                  .frame(maxWidth: .infinity)
-              }
-              .buttonStyle(.bordered)
-              .controlSize(.regular)
-
-              Button { model.stopMine() } label: {
-                Image(systemName: "power")
-              }
-              .buttonStyle(.bordered)
-              .controlSize(.regular)
-              .help("Shut down Agent Mac cleanly (do this before restarting your Mac)")
             }
-          } else {
-            Button { model.startMine() } label: {
-              Text(model.mine == "" ? "Start Agent Mac (first run creates it)" : "Start Agent Mac")
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.regular)
           }
         }
+        .padding(10)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
       }
-      .padding(10)
-      .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-      .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+
+      // Agent Mac (pete-mac): full card when running or busy, compact row when off alongside Agent Chrome
+      if model.mineRunning || model.mineBusy != nil || !model.hasChromeVM {
+        VStack(alignment: .leading, spacing: 8) {
+          if model.mineRunning && model.mineBusy == nil {
+            ScreenPreviewCard(image: model.thumbnails["mine"], onTap: { model.watch("mine") })
+          }
+
+          HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+              Text("Agent Mac")
+                .font(.system(size: 13, weight: .semibold))
+                .help("macOS VM (pete-mac) for Messages and Mac apps")
+              if let busy = model.mineBusy {
+                HStack(spacing: 5) {
+                  ProgressView().controlSize(.mini)
+                  Text(busy).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+              } else if model.mineRunning {
+                Text(activitySummary(agentTabs: model.agentTabs, mineUsedRecently: model.mineUsedRecently, chromeManagedSeparately: model.hasChromeVM))
+                  .font(.system(size: 11))
+                  .foregroundStyle(model.mineActive ? .primary : .secondary)
+                  .lineLimit(1)
+                  .truncationMode(.tail)
+              } else {
+                Text(model.hasChromeVM ? "Messages & Mac apps" : "Chrome & Mac apps")
+                  .font(.system(size: 11))
+                  .foregroundStyle(.secondary)
+              }
+            }
+            Spacer(minLength: 6)
+            mineStatusPill
+          }
+
+          if model.mineBusy == nil {
+            if model.mineRunning {
+              HStack(spacing: 6) {
+                Button { model.watch("mine") } label: {
+                  Label("Watch", systemImage: "eye")
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.regular)
+
+                Button { model.takeOver("mine") } label: {
+                  Label("Take Over", systemImage: "cursorarrow.click.2")
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+
+                Button { model.stopMine() } label: {
+                  Image(systemName: "power")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .help("Shut down Agent Mac cleanly (do this before restarting your Mac)")
+              }
+            } else {
+              Button { model.startMine() } label: {
+                Text(model.mine == "" ? "Start Agent Mac (first run creates it)" : "Start Agent Mac")
+                  .frame(maxWidth: .infinity)
+              }
+              .buttonStyle(.borderedProminent)
+              .controlSize(.regular)
+            }
+          }
+        }
+        .padding(10)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+      } else {
+        HStack {
+          VStack(alignment: .leading, spacing: 1) {
+            Text("Agent Mac")
+              .font(.system(size: 12.5, weight: .medium))
+              .help("macOS VM (pete-mac) for Messages and Mac apps")
+            Text("Off · Messages & Mac apps")
+              .font(.system(size: 10.5))
+              .foregroundStyle(.secondary)
+          }
+          Spacer()
+          Button("Start") { model.startMine() }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.07), lineWidth: 1))
+      }
 
       // QA Sandbox (ship-mac-1): quiet single row when ready, full live card when testing
       ForEach(model.slots) { slot in
@@ -518,8 +720,8 @@ struct PopoverView: View {
         }
       }
 
-      if model.slots.isEmpty && model.mine == nil {
-        Text("mac-vm.sh status returned nothing")
+      if model.slots.isEmpty && model.mine == nil && !model.hasChromeVM {
+        Text("VM status returned nothing")
           .font(.system(size: 11))
           .foregroundStyle(.secondary)
       }
@@ -537,6 +739,19 @@ struct PopoverView: View {
     }
     .padding(12)
     .frame(width: 328)
+  }
+
+  @ViewBuilder
+  private var chromeStatusPill: some View {
+    if let busy = model.chromeBusy {
+      StatusBadge(label: busy, color: .orange)
+    } else if model.chromeActive {
+      StatusBadge(label: "Working", color: .green)
+    } else if model.chromeRunning {
+      StatusBadge(label: "Idle", color: .secondary)
+    } else {
+      StatusBadge(label: "Off", color: .secondary)
+    }
   }
 
   @ViewBuilder
@@ -814,7 +1029,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     if let btn = item.button {
       let cfg = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
-      let sym = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: "Virtual Macs")?
+      let sym = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: "Agent VMs")?
         .withSymbolConfiguration(cfg)
       sym?.isTemplate = true
       btn.image = sym
@@ -855,7 +1070,6 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   private func updateButton(activeCount: Int) {
     guard let btn = item.button else { return }
     activeDot.isHidden = activeCount == 0
-    // Keep the menu bar ultra-clean: icon + green corner dot for 1 active VM; add a crisp "2" only when both VMs are active.
     if activeCount >= 2 {
       btn.attributedTitle = NSAttributedString(
         string: " \(activeCount)",
@@ -902,7 +1116,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   }
 
   private func closeWatch(_ target: String) {
-    guard let wc = watchWindows.removeValue(forKey: target) else { return }
+    guard let wc = watchWindows[target] else { return }
     wc.stopStreaming()
     wc.close()
   }
