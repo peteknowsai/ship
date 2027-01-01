@@ -164,9 +164,11 @@ let chromeScript = (argsDrop.count > 1 ? argsDrop[1] : nil)
 let shipMacDir = ProcessInfo.processInfo.environment["SHIP_MAC_DIR"]
   ?? NSHomeDirectory() + "/.config/ship-mac"
 
-func runScript(_ scriptPath: String, _ args: [String], timeout: Double) -> (ok: Bool, data: Data) {
+func runScript(_ scriptPath: String, _ args: [String], timeout: Double, killProcessGroup: Bool = false) -> (ok: Bool, data: Data) {
   // One worker owns both pipes and reaps its own child via posix_spawn + poll so a timed-out
-  // probe cannot leave Dispatch workers stuck in Foundation's waitUntilExit.
+  // probe cannot leave Dispatch workers stuck in Foundation's waitUntilExit. Read-only probes
+  // run in their own process group so timeout kills child ssh/lume processes too; start/view
+  // commands signal only the shell so intentionally detached VM daemons are never killed.
   let failed = (false, Data("could not start \(URL(fileURLWithPath: scriptPath).lastPathComponent)".utf8))
   var out = [Int32](repeating: -1, count: 2), err = out
   guard pipe(&out) == 0 else { return failed }
@@ -179,7 +181,10 @@ func runScript(_ scriptPath: String, _ args: [String], timeout: Double) -> (ok: 
   defer { posix_spawn_file_actions_destroy(&files) }
   guard posix_spawnattr_init(&attrs) == 0 else { return failed }
   defer { posix_spawnattr_destroy(&attrs) }
-  guard posix_spawnattr_setflags(&attrs, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT)) == 0,
+  var flags = Int16(POSIX_SPAWN_CLOEXEC_DEFAULT)
+  if killProcessGroup { flags |= Int16(POSIX_SPAWN_SETPGROUP) }
+  guard posix_spawnattr_setflags(&attrs, flags) == 0,
+        (!killProcessGroup || posix_spawnattr_setpgroup(&attrs, 0) == 0),
         posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0) == 0,
         posix_spawn_file_actions_adddup2(&files, out[1], 1) == 0,
         posix_spawn_file_actions_adddup2(&files, err[1], 2) == 0 else { return failed }
@@ -213,26 +218,26 @@ func runScript(_ scriptPath: String, _ args: [String], timeout: Double) -> (ok: 
     }
   }
   if waitpid(pid, &status, WNOHANG) == 0 {
-    kill(pid, SIGKILL)
+    kill(killProcessGroup ? -pid : pid, SIGKILL)
     while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
   }
   return (false, Data("no answer in \(Int(timeout)) s".utf8))
 }
 
-func vm(_ args: [String], timeout: Double = 5) -> (ok: Bool, out: String) {
-  let r = runScript(script, args, timeout: timeout)
+func vm(_ args: [String], timeout: Double = 5, killProcessGroup: Bool = false) -> (ok: Bool, out: String) {
+  let r = runScript(script, args, timeout: timeout, killProcessGroup: killProcessGroup)
   return (r.ok, String(decoding: r.data, as: UTF8.self))
 }
 
-func chromeCmd(_ args: [String], timeout: Double = 5) -> (ok: Bool, out: String) {
-  let r = runScript(chromeScript, args, timeout: timeout)
+func chromeCmd(_ args: [String], timeout: Double = 5, killProcessGroup: Bool = false) -> (ok: Bool, out: String) {
+  let r = runScript(chromeScript, args, timeout: timeout, killProcessGroup: killProcessGroup)
   return (r.ok, String(decoding: r.data, as: UTF8.self))
 }
 
 func fetchFrame(_ target: String, timeout: Double = 4) -> NSImage? {
   let r = target == "chrome"
-    ? runScript(chromeScript, ["frame"], timeout: timeout)
-    : runScript(script, ["frame", target], timeout: timeout)
+    ? runScript(chromeScript, ["frame"], timeout: timeout, killProcessGroup: true)
+    : runScript(script, ["frame", target], timeout: timeout, killProcessGroup: true)
   guard r.ok, !r.data.isEmpty else { return nil }
   return NSImage(data: r.data)
 }
@@ -307,12 +312,12 @@ final class VMModel: ObservableObject {
     guard !polling else { return }
     polling = true
     DispatchQueue.global(qos: .utility).async { [weak self] in
-      let lines = vm(["status"]).out.split(separator: "\n")
+      let lines = vm(["status"], killProcessGroup: true).out.split(separator: "\n")
       let parsedSlots = lines.compactMap(parse)
       let parsedMine = mineState(lines)
       let parsedChrome: String?
       if FileManager.default.isExecutableFile(atPath: chromeScript) {
-        let r = chromeCmd(["status"], timeout: 4)
+        let r = chromeCmd(["status"], timeout: 4, killProcessGroup: true)
         let s = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
         parsedChrome = r.ok && ["running", "stopped", "missing"].contains(s) ? s : nil
       } else {
