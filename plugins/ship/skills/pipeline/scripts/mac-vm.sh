@@ -26,8 +26,8 @@ self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 dir=${SHIP_MAC_DIR:-$HOME/.config/ship-mac}
 key=$dir/vm_key
 base=ship-mac-base
-slots=${SHIP_MAC_SLOTS:-1}  # Apple allows two macOS VMs running on one Mac, and Virtualization
-mine=pete-mac               # enforces it: one for ships, one Pete's own, kept between uses
+slots=${SHIP_MAC_SLOTS:-2}  # Apple allows two macOS VMs running on one Mac: 2 QA slots while
+mine=pete-mac               # pete-mac is off, automatically capped to 1 while pete-mac runs
 stale=$((2 * 3600))  # a slot unused this long, or whose worktree is gone, can be taken again
 lumedir=${SHIP_MAC_LUME_DIR:-$HOME/.lume}
 
@@ -79,12 +79,13 @@ held() {
 }
 take() {
   mkdir -p "$dir/slots"
-  local n l v me; me=$(holder)
+  local n l v me cap=$slots; me=$(holder)
+  if [ "$cap" -gt 1 ] && [ "$(info "$mine" status)" = running ]; then cap=1; fi
   # A worktree that borrows again gets its own slot back, freshly cloned, not the other one too.
-  for n in $(seq 1 $slots); do
+  for n in $(seq 1 $cap); do
     v=$(lease "$n") && [ "${v%|*}" = "$me" ] && { refresh "$n" "$me"; echo "$n"; return 0; }
   done
-  for n in $(seq 1 $slots); do
+  for n in $(seq 1 $cap); do
     l=$dir/slots/$n
     if [ -L "$l" ] && ! held "$n"; then mv "$l" "$l.stale.$$" 2>/dev/null && rm -f "$l.stale.$$"; fi
     ln -s "$me|$(date +%s)" "$l" 2>/dev/null && { echo "$n"; return 0; }
@@ -167,11 +168,13 @@ halt() {  # halt <vm>: shut down from inside, since lume stop powers off and a k
   return 1
 }
 mine_up() {  # the first start clones the base; every later one boots the same kept disk
-  local i
+  local i n busy=0
   case "$(info "$mine" status)" in
     running) for i in $(seq 60); do sshv "$mine" true 2>/dev/null && return 0; sleep 2; done; return 1 ;;
     "") [ -d "$lumedir/$mine" ] || lume clone "$base" "$mine" >/dev/null || return 1 ;;  # an unreadable answer isn't "not made"
   esac
+  for n in $(seq 1 $slots); do held "$n" && busy=$((busy + 1)); done
+  [ "$busy" -lt 2 ] || { echo "both QA slots are out; return one before starting $mine" >&2; return 1; }
   boot "$mine"
 }
 capture() {  # capture <vm> <out.png>: its whole screen, saved on this Mac
@@ -342,8 +345,9 @@ EOF
   check "view refuses a slot past the two" "$out" 2
   ts=1; me b borrow >/dev/null
   me c borrow >/dev/null 2>&1 && out=0 || out=$?
-  check "by default ships share one slot" "$out" 3
+  check "SHIP_MAC_SLOTS=1 limits ships to one slot" "$out" 3
   me b return 1; ts=
+  check "by default ships get two slots when Pete's VM is off" "$( (cd "$t/c" && SHIP_MAC_DIR=$t/cfg PATH="$t/bin:$PATH" WAIT_LOAD_CORES=100000 SHIP_MAC_LUME_DIR=$t/lume bash "$self" status | grep -c '^slot ') )" 2
   check "Pete's VM shows as not made yet" "$(me c status | tail -1)" "mine: "
   me c mine run true >/dev/null 2>&1 && out=0 || out=$?
   check "a command in Pete's VM while it's off fails" "$out" 255
@@ -364,7 +368,10 @@ EOF
   check "frame mine captures a JPEG over ssh" "$(grep -c 'screencapture -x -t jpg' "$t/ssh.log")" 1
   me c base >/dev/null 2>&1 && out=0 || out=$?
   check "the base won't build beside Pete's running VM" "$out" 3
-  me b borrow >/dev/null; me b return 1
+  me b borrow >/dev/null
+  me c borrow >/dev/null 2>&1 && out=0 || out=$?
+  check "while Pete's VM runs, ships cap at one slot" "$out" 3
+  me b return 1
   check "no borrow or return touches Pete's VM" "$(grep -c -E '^(delete|stop) pete-mac' "$t/lume.log")" 0
   me c view mine >/dev/null
   check "view mine opens Pete's VM" "$(grep -c '^attach pete-mac --display native$' "$t/lume.log")" 1
