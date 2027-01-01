@@ -424,8 +424,14 @@ case "${1:-}" in
          frame_jpg "$name" ;;
   mine) not_a_ship
         case "${2:-}" in
-          up) mine_up || { echo "$mine did not come up" >&2; exit 1; } ;;
-          down) [ "$(info "$mine" status)" != running ] || halt "$mine" || { echo "$mine did not shut down in 2 min" >&2; exit 1; } ;;
+          up|down)
+            # Serialize mine up/down so two simultaneous starts cannot double-launch lume (cel-380).
+            if [ -z "${MAC_VM_MINE_LOCKED:-}" ]; then
+              mkdir -p "$dir"
+              MAC_VM_MINE_LOCKED=1 exec lockf -k -t 900 "$dir/mine.lock" /bin/bash "$self" "$@"
+            fi
+            if [ "${2:-}" = up ]; then mine_up || { echo "$mine did not come up" >&2; exit 1; }
+            else [ "$(info "$mine" status)" != running ] || halt "$mine" || { echo "$mine did not shut down in 2 min" >&2; exit 1; }; fi ;;
           run) shift 2; [ -z "$(ipof "$mine" || true)" ] || { mkdir -p "$dir"; date +%s > "$dir/mine.used"; }; sshv "$mine" "$@" ;;
           shot) capture "$mine" "${3:?usage: mac-vm.sh mine shot <out.png>}" ;;
           *) echo "usage: mac-vm.sh mine up|down|run <cmd>|shot <out.png>" >&2; exit 2 ;;
