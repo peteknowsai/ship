@@ -9,8 +9,10 @@ paths:
 
 `menubar/ship-vms.swift` is Pete's graphical menu bar watcher for his agent VMs: **Agent Chrome**
 (lightweight Linux VM `agent-chrome`, driven via `~/bin/agent-chrome`), **Agent Mac** (`pete-mac`,
-macOS VM for Messages/Mac apps), and **QA Sandbox** (`ship-mac-1`, fresh macOS clone for `/ship`).
-Apple lets two macOS VMs run at once; moving `agent-chrome` to Linux keeps it out of that cap.
+optional macOS VM fallback), and **QA Sandbox** (`ship-mac-1` and `ship-mac-2`, fresh macOS clones
+for `/ship`). Apple lets two macOS VMs run at once; with `agent-chrome` on Linux and Mac apps on
+`MacAppsAPI.app`, `pete-mac` stays off and `/ship` gets two parallel QA slots (automatically capped
+to one if `pete-mac` is running).
 Agents drive `agent-chrome` and `pete-mac` through the `agent-chrome` and `my-mac` skills, never a
 ship (`mine`, `frame mine`, and `agent-chrome` all refuse from a worktree with `.ship-stage`).
 The menu bar icon shows an emerald dot and active VM count whenever Agent Chrome has open tabs on
